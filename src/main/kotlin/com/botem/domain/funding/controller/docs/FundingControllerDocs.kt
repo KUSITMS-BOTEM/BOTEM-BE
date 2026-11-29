@@ -257,6 +257,7 @@ interface FundingControllerDocs {
             celebrantName은 참여자용 펀딩 상세와 같은 값으로, 서프라이즈는 받는 사람, 생일 펀딩은 개설자의 실명(없으면 닉네임)입니다.
             받는 사람이 탈퇴했으면 '탈퇴한 사용자'입니다.
             확정·대기 달성률은 홈 펀딩 카드와 같은 기준(소수점 버림)이며, 참여자별 금액은 반환하지 않습니다.
+            confirmedAmount는 현재 모인 금액으로 입금 확인이 완료된 참여만 합산하며, 확인 대기 금액은 포함하지 않습니다.
             participants는 입금 대조를 위해 취소를 제외한 참여 기록마다 한 줄씩 참여 시각 순으로 반환합니다.
             각 참여의 thankCardSent와 thankCardSentAt으로 감사카드 발송 여부와 최초 발송 시각을 확인합니다.
             order는 사람 기준 첫 참여 순서(1부터)로 역할 배지에 쓰며, 같은 회원이 여러 번 보태면 같은 order를 가집니다.
@@ -1101,6 +1102,7 @@ interface FundingControllerDocs {
                 "revealAt": null,
                 "recipientWithdrawn": false,
                 "remainingDays": 7,
+                "confirmedAmount": 206550,
                 "confirmedPercentage": 45,
                 "pendingPercentage": 15,
                 "pendingContributionCount": 2,
