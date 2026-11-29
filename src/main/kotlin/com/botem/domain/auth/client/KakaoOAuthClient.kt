@@ -1,5 +1,8 @@
 package com.botem.domain.auth.client
 
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException
+import io.github.resilience4j.circuitbreaker.CircuitBreaker
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import com.botem.global.property.KakaoProperties
 import com.botem.global.exception.AuthErrorCode
 import com.botem.global.exception.BusinessException
@@ -17,11 +20,14 @@ import org.springframework.web.util.UriComponentsBuilder
 class KakaoOAuthClient(
     private val kakaoProperties: KakaoProperties,
     restClientBuilder: RestClient.Builder,
+    circuitBreakerRegistry: CircuitBreakerRegistry,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
 
     private val restClient = restClientBuilder.build()
+
+    private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(KAKAO_CIRCUIT_BREAKER)
 
     fun getLoginUri(redirectUri: String?): String =
         UriComponentsBuilder.fromUriString(AUTHORIZE_URI)
@@ -37,16 +43,22 @@ class KakaoOAuthClient(
         val resolvedRedirectUri = resolveRedirectUri(redirectUri)
 
         val (accessToken, userInfo) = try {
-            val accessToken = requestAccessToken(code, resolvedRedirectUri)
+            val accessToken = executeKakaoCall { requestAccessToken(code, resolvedRedirectUri) }
 
             accessToken to (
-                restClient.get()
-                    .uri(USER_INFO_URI)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
-                    .retrieve()
-                    .body<KakaoUserInfoResponse>()
-                    ?: throw BusinessException(AuthErrorCode.KAKAO_LOGIN_FAILED)
+                executeKakaoCall {
+                    restClient.get()
+                        .uri(USER_INFO_URI)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
+                        .retrieve()
+                        .body<KakaoUserInfoResponse>()
+                        ?: throw BusinessException(AuthErrorCode.KAKAO_LOGIN_FAILED)
+                }
                 )
+        } catch (exception: CallNotPermittedException) {
+            log.warn("Kakao login circuit breaker is open")
+
+            throw BusinessException(AuthErrorCode.KAKAO_UNAVAILABLE)
         } catch (exception: RestClientException) {
             log.warn("Kakao login request failed", exception)
 
@@ -62,17 +74,22 @@ class KakaoOAuthClient(
         val friendKakaoIds = mutableListOf<Long>()
         try {
             for (page in 0 until MAX_FRIEND_PAGES) {
-                val response = restClient.get()
-                    .uri(FRIENDS_URI, FRIENDS_PAGE_SIZE, page * FRIENDS_PAGE_SIZE)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
-                    .retrieve()
-                    .body<KakaoFriendsResponse>()
-                    ?: break
+                val response = executeKakaoCall {
+                    restClient.get()
+                        .uri(FRIENDS_URI, FRIENDS_PAGE_SIZE, page * FRIENDS_PAGE_SIZE)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
+                        .retrieve()
+                        .body<KakaoFriendsResponse>()
+                } ?: break
                 response.elements.mapTo(friendKakaoIds) { it.id }
                 if (response.afterUrl == null) {
                     break
                 }
             }
+        } catch (exception: CallNotPermittedException) {
+            log.warn("Kakao friends request skipped because circuit breaker is open")
+
+            return emptyList()
         } catch (exception: RestClientException) {
             log.warn("Kakao friends request failed", exception)
 
@@ -101,6 +118,9 @@ class KakaoOAuthClient(
             ?: throw BusinessException(AuthErrorCode.KAKAO_LOGIN_FAILED)
     }
 
+    private fun <T> executeKakaoCall(request: () -> T): T =
+        circuitBreaker.executeSupplier { request() }
+
     // 카카오가 인가 코드를 임의 주소로 보내지 않도록 허용 목록과 정확히 일치하는 값만 사용
     private fun resolveRedirectUri(redirectUri: String?): String {
         if (redirectUri == null) return kakaoProperties.redirectUri
@@ -118,6 +138,7 @@ class KakaoOAuthClient(
         private const val FRIENDS_URI = "https://kapi.kakao.com/v1/api/talk/friends?limit={limit}&offset={offset}"
         private const val LOGIN_SCOPES = "profile_nickname,profile_image,account_email,friends"
         private const val FRIENDS_PAGE_SIZE = 100
+        private const val KAKAO_CIRCUIT_BREAKER = "kakao"
 
         // ponytail: 로그인마다 최대 5,000명까지만 연결한다. 친구가 더 많은 사용자가 생기면 비동기 동기화로 옮긴다
         private const val MAX_FRIEND_PAGES = 50

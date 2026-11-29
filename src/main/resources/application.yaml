@@ -47,6 +47,9 @@ resilience4j:
   circuitbreaker:
     instances:
       kakao:
+        record-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
         sliding-window-type: COUNT_BASED
         sliding-window-size: 20
         minimum-number-of-calls: 10
