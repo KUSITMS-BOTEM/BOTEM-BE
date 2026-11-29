@@ -13,6 +13,8 @@ import com.botem.domain.funding.repository.GiftVerificationRepository
 import com.botem.global.exception.BusinessException
 import com.botem.global.exception.CommonErrorCode
 import com.botem.global.property.S3Properties
+import com.botem.global.resilience.S3CircuitBreaker
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.mockito.BDDMockito.given
@@ -45,12 +47,14 @@ class GiftVerificationImageServiceTest {
         .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test")))
         .build()
     private val s3Client = mock(S3Client::class.java, CALLS_REAL_METHODS)
+    private val circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults()
     private val service = GiftVerificationImageService(
         giftVerificationRepository = giftVerificationRepository,
         fundingRepository = fundingRepository,
         s3Presigner = s3Presigner,
         s3Client = s3Client,
         s3Properties = S3Properties("botem-test", "ap-northeast-2"),
+        s3CircuitBreaker = S3CircuitBreaker(circuitBreakerRegistry),
     )
 
     @AfterEach
@@ -183,6 +187,17 @@ class GiftVerificationImageServiceTest {
     fun `S3 연결 장애가 발생하면 인증 완료를 중단한다`() {
         doThrow(SdkClientException.create("connection timeout"))
             .`when`(s3Client).headObject(any(HeadObjectRequest::class.java))
+
+        val exception = assertFailsWith<BusinessException> {
+            service.validateUploadedImage(USER_ID, VERIFICATION_ID, validImageUrl(USER_ID, VERIFICATION_ID))
+        }
+
+        assertEquals(FundingErrorCode.GIFT_VERIFICATION_IMAGE_CHECK_UNAVAILABLE, exception.errorCode)
+    }
+
+    @Test
+    fun `S3 회로가 열려 있으면 인증 이미지 확인을 중단한다`() {
+        circuitBreakerRegistry.circuitBreaker("s3").transitionToOpenState()
 
         val exception = assertFailsWith<BusinessException> {
             service.validateUploadedImage(USER_ID, VERIFICATION_ID, validImageUrl(USER_ID, VERIFICATION_ID))

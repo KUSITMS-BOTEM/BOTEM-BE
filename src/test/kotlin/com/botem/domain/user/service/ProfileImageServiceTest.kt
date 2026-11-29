@@ -3,6 +3,8 @@ package com.botem.domain.user.service
 import com.botem.global.exception.BusinessException
 import com.botem.global.exception.CommonErrorCode
 import com.botem.global.property.S3Properties
+import com.botem.global.resilience.S3CircuitBreaker
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentCaptor
@@ -37,8 +39,14 @@ class ProfileImageServiceTest {
 
     // 페이지네이터 등 SDK 기본 메서드는 실제로 동작시키고 네트워크 호출만 대체한다
     private val s3Client = mock(S3Client::class.java, CALLS_REAL_METHODS)
+    private val circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults()
     private val profileImageService =
-        ProfileImageService(s3Presigner, s3Client, S3Properties("botem-test", "ap-northeast-2"))
+        ProfileImageService(
+            s3Presigner,
+            s3Client,
+            S3Properties("botem-test", "ap-northeast-2"),
+            S3CircuitBreaker(circuitBreakerRegistry),
+        )
 
     @AfterEach
     fun tearDown() {

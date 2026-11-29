@@ -14,12 +14,15 @@ import com.botem.global.exception.BusinessException
 import com.botem.global.property.PayoutAccountEncryptionProperties
 import com.botem.global.property.S3Properties
 import com.botem.global.property.WishProfileProperties
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.context.annotation.Bean
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
 import org.springframework.context.annotation.Import
+import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.MonthDay
@@ -39,6 +42,7 @@ import kotlin.test.assertNull
     UserService::class,
     PayoutAccountService::class,
     AccountNumberCipher::class,
+    OnboardingServiceTransactionTest.TestCircuitBreakerConfig::class,
 )
 @EnableConfigurationProperties(
     WishProfileProperties::class,
@@ -46,6 +50,13 @@ import kotlin.test.assertNull
     S3Properties::class,
 )
 class OnboardingServiceTransactionTest {
+
+    @TestConfiguration
+    class TestCircuitBreakerConfig {
+
+        @Bean
+        fun circuitBreakerRegistry(): CircuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults()
+    }
 
     @Autowired
     private lateinit var onboardingService: OnboardingService

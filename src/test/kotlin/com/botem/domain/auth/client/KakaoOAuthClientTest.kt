@@ -3,6 +3,7 @@ package com.botem.domain.auth.client
 import com.botem.global.exception.AuthErrorCode
 import com.botem.global.exception.BusinessException
 import com.botem.global.property.KakaoProperties
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
@@ -23,6 +24,7 @@ import kotlin.test.assertFailsWith
 class KakaoOAuthClientTest {
 
     private val restClientBuilder = RestClient.builder()
+    private val circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults()
 
     // 클라이언트가 builder로 RestClient를 만들기 전에 가짜 서버를 연결해야 카카오 호출을 가로챈다
     private val kakaoServer = MockRestServiceServer.bindTo(restClientBuilder).build()
@@ -35,6 +37,7 @@ class KakaoOAuthClientTest {
             allowedRedirectUris = emptyList(),
         ),
         restClientBuilder,
+        circuitBreakerRegistry,
     )
 
     @Test
@@ -137,6 +140,15 @@ class KakaoOAuthClientTest {
         kakaoServer.verify()
         assertEquals(12345L, profile.userInfo.id)
         assertEquals(emptyList(), profile.friendKakaoIds)
+    }
+
+    @Test
+    fun `카카오 회로가 열려 있으면 외부 호출 없이 일시 장애로 응답한다`() {
+        circuitBreakerRegistry.circuitBreaker("kakao").transitionToOpenState()
+
+        val exception = assertFailsWith<BusinessException> { client.login("auth-code", null) }
+
+        assertEquals(AuthErrorCode.KAKAO_UNAVAILABLE, exception.errorCode)
     }
 
     private fun friendsUri(offset: Int) = "https://kapi.kakao.com/v1/api/talk/friends?limit=100&offset=$offset"

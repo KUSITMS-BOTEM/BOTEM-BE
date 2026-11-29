@@ -12,6 +12,8 @@ import com.botem.domain.funding.repository.FundingRepository
 import com.botem.global.exception.BusinessException
 import com.botem.global.exception.CommonErrorCode
 import com.botem.global.property.S3Properties
+import com.botem.global.resilience.S3CircuitBreaker
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
@@ -51,11 +53,13 @@ class RollingPaperAttachmentServiceTest {
         .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test")))
         .build()
     private val s3Client = mock(S3Client::class.java, CALLS_REAL_METHODS)
+    private val circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults()
     private val service = RollingPaperAttachmentService(
         fundingRepository = fundingRepository,
         s3Presigner = s3Presigner,
         s3Client = s3Client,
         s3Properties = S3Properties("botem-test", "ap-northeast-2"),
+        s3CircuitBreaker = S3CircuitBreaker(circuitBreakerRegistry),
         clock = Clock.fixed(Instant.parse("2026-11-19T03:00:00Z"), ZoneId.of("Asia/Seoul")),
     )
 
@@ -255,6 +259,15 @@ class RollingPaperAttachmentServiceTest {
             assertError(expectedError) {
                 service.validateUploadedAttachment(FUNDING_ID, RollingPaperAttachmentType.PHOTO, validPhotoUrl())
             }
+        }
+    }
+
+    @Test
+    fun `S3 회로가 열려 있으면 첨부 확인 불가로 응답한다`() {
+        circuitBreakerRegistry.circuitBreaker("s3").transitionToOpenState()
+
+        assertError(FundingErrorCode.ROLLING_PAPER_ATTACHMENT_CHECK_UNAVAILABLE) {
+            service.validateUploadedAttachment(FUNDING_ID, RollingPaperAttachmentType.PHOTO, validPhotoUrl())
         }
     }
 
