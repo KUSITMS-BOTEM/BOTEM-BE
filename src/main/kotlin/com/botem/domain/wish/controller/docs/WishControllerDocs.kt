@@ -63,6 +63,8 @@ interface WishControllerDocs {
             위시 탭의 내 위시를 최근에 담은 순서로 조회합니다. size는 1~20, 기본 10입니다.
             status: AVAILABLE(펀딩 열기 가능), FUNDING(내가 연 펀딩이 끝나지 않음, fundingId 포함),
             DISCONTINUED(추천 상품 판매 종료). FUNDING이 DISCONTINUED보다 우선합니다.
+            "펀딩 중" 배지는 status가 아니라 fundingInProgress로 표시합니다. fundingInProgress는 마감일 전이고
+            조기 마감·결과 열기를 하지 않은 펀딩이면 true이며, 마감 후에도 status=FUNDING과 fundingId는 유지됩니다.
             닉네임·생일 등 상단 정보는 내 정보 조회 API를 사용합니다.
         """,
     )
@@ -85,6 +87,7 @@ interface WishControllerDocs {
         summary = "위시 상세 조회",
         description = """
             내 위시 하나를 조회합니다. status가 FUNDING이면 "펀딩 보기" 버튼으로 fundingId의 펀딩으로 이동합니다.
+            "펀딩 중" 배지는 fundingInProgress(마감일 전이고 조기 마감·결과 열기를 하지 않음)로 표시합니다.
         """,
     )
     @ApiResponses(
@@ -151,7 +154,8 @@ interface WishControllerDocs {
                     "productUrl": "https://link.coupang.com/a/sony",
                     "sellerName": "쿠팡 Apple 공식 브랜드관",
                     "status": "FUNDING",
-                    "fundingId": 7
+                    "fundingId": 7,
+                    "fundingInProgress": true
                   },
                   {
                     "id": 1,
@@ -161,7 +165,8 @@ interface WishControllerDocs {
                     "productUrl": "https://link.coupang.com/a/example",
                     "sellerName": "쿠팡 Apple 공식 브랜드관",
                     "status": "DISCONTINUED",
-                    "fundingId": null
+                    "fundingId": null,
+                    "fundingInProgress": false
                   }
                 ],
                 "page": 0,
@@ -207,7 +212,8 @@ interface WishControllerDocs {
                 "productUrl": "https://link.coupang.com/a/example",
                 "sellerName": "쿠팡 Apple 공식 브랜드관",
                 "status": "AVAILABLE",
-                "fundingId": null
+                "fundingId": null,
+                "fundingInProgress": false
               },
               "error": null
             }

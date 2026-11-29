@@ -22,7 +22,9 @@ interface RecommendedProductControllerDocs {
             wishId는 내 위시에 담은 상품이면 그 위시 ID, 아니면 null입니다.
             fundingId는 그 위시로 내가 연 펀딩이 완료·취소 전이면 그 펀딩 ID, 아니면 null입니다.
             친구가 나에게 연 서프라이즈 펀딩은 드러나지 않도록 fundingId에 반영하지 않습니다.
-            화면 분기: 위시에 추가한 상품은 wishId != null && fundingId == null, 펀딩중은 fundingId != null입니다.
+            화면 분기: 위시에 추가한 상품은 wishId != null && fundingId == null, 펀딩중은 fundingInProgress == true입니다.
+            fundingInProgress는 마감일 전이고 조기 마감·결과 열기를 하지 않은 펀딩이면 true이며,
+            마감 후에도 fundingId는 완료·취소 전까지 유지됩니다.
         """,
     )
     @ApiResponses(
@@ -52,7 +54,9 @@ interface RecommendedProductControllerDocs {
             wishId는 내 위시에 담은 상품이면 그 위시 ID, 아니면 null입니다.
             fundingId는 그 위시로 내가 연 펀딩이 완료·취소 전이면 그 펀딩 ID, 아니면 null입니다.
             친구가 나에게 연 서프라이즈 펀딩은 드러나지 않도록 fundingId에 반영하지 않습니다.
-            화면 분기: 위시에 추가한 상품은 wishId != null && fundingId == null, 펀딩중은 fundingId != null입니다.
+            화면 분기: 위시에 추가한 상품은 wishId != null && fundingId == null, 펀딩중은 fundingInProgress == true입니다.
+            fundingInProgress는 마감일 전이고 조기 마감·결과 열기를 하지 않은 펀딩이면 true이며,
+            마감 후에도 fundingId는 완료·취소 전까지 유지됩니다.
         """,
     )
     @ApiResponses(
@@ -88,7 +92,8 @@ interface RecommendedProductControllerDocs {
                   "category": "EARPHONE_HEADPHONE",
                   "status": "ON_SALE",
                   "wishId": 21,
-                  "fundingId": null
+                  "fundingId": null,
+                  "fundingInProgress": false
                 }
               ],
               "error": null
@@ -108,7 +113,8 @@ interface RecommendedProductControllerDocs {
                 "category": "EARPHONE_HEADPHONE",
                 "status": "ON_SALE",
                 "wishId": 21,
-                "fundingId": 7
+                "fundingId": 7,
+                "fundingInProgress": true
               },
               "error": null
             }
