@@ -2,6 +2,8 @@ package com.botem.domain.funding.service
 
 import com.botem.domain.account.entity.Bank
 import com.botem.domain.funding.dto.request.SendContributionThankCardRequest
+import com.botem.domain.funding.entity.ThankCardColor
+import com.botem.domain.funding.dto.request.UpdateContributionThankCardRequest
 import com.botem.domain.funding.dto.response.ContributionThankCardResponse
 import com.botem.domain.funding.entity.Contribution
 import com.botem.domain.funding.entity.ContributionStatus
@@ -118,6 +120,12 @@ class ContributionThankCardConcurrencyTest {
         assertEquals(1L, thankCardRepository.count())
         assertEquals(1, responses.map { it.thankCardId }.toSet().size)
         assertEquals(1, responses.map { it.shareUrl }.toSet().size)
+
+        // 수정한 내용이 실제로 DB에 반영되는지 확인한다
+        service.update(owner.id, funding.id, contribution.id, UpdateContributionThankCardRequest("다시 고마워", ThankCardColor.PINK))
+        val updated = thankCardRepository.findByContributionId(contribution.id)!!
+        assertEquals("다시 고마워", updated.message)
+        assertEquals(ThankCardColor.PINK, updated.paperColor)
     }
 
     private fun funding(ownerId: Long): Funding =

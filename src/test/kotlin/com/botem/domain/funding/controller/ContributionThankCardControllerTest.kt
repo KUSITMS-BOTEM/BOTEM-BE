@@ -24,6 +24,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.LocalDate
@@ -82,6 +83,24 @@ class ContributionThankCardControllerTest {
         )
             .andExpect(status().isBadRequest)
         }
+
+        verifyNoInteractions(contributionThankCardService)
+    }
+
+    @Test
+    fun `감사카드 수정에서 편지지 색상을 생략하면 400을 반환한다`() {
+        mockMvc.perform(
+            put(
+                "/api/fundings/{fundingId}/contributions/{contributionId}/thank-card",
+                FUNDING_ID,
+                CONTRIBUTION_ID,
+            )
+                .with(authentication(UsernamePasswordAuthenticationToken(USER_ID, null, emptyList())))
+                .with(csrf())
+                .contentType("application/json")
+                .content("""{ "message": "고마워" }"""),
+        )
+            .andExpect(status().isBadRequest)
 
         verifyNoInteractions(contributionThankCardService)
     }
