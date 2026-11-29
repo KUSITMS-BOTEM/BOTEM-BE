@@ -2,6 +2,7 @@ package com.botem.domain.funding.service
 
 import com.botem.domain.account.entity.Bank
 import com.botem.domain.funding.dto.request.SendContributionThankCardRequest
+import com.botem.domain.funding.dto.request.UpdateContributionThankCardRequest
 import com.botem.domain.funding.dto.response.ContributionThankCardSenderRole
 import com.botem.domain.funding.dto.response.RollingPaperMessageType
 import com.botem.domain.funding.entity.Contribution
@@ -398,6 +399,84 @@ class ContributionThankCardServiceTest {
 
         assertEquals(FundingErrorCode.CONTRIBUTION_THANK_CARD_NOT_FOUND, exception.errorCode)
     }
+
+    @Test
+    fun `보낸 감사카드를 수정해도 공유 키와 최초 전송 시각은 유지한다`() {
+        givenSendableFundingAndContribution()
+        val card = sentCard()
+        given(thankCardRepository.findByContributionId(CONTRIBUTION_ID)).willReturn(card)
+        val shareKey = card.shareKey
+        val sentAt = card.sentAt
+
+        val response = service.update(
+            OWNER_ID,
+            FUNDING_ID,
+            CONTRIBUTION_ID,
+            UpdateContributionThankCardRequest("  다시 고마워  ", ThankCardColor.PINK),
+        )
+
+        assertEquals("다시 고마워", response.message)
+        assertEquals(ThankCardColor.PINK, response.paperColor)
+        assertEquals(sentAt, response.sentAt)
+        assertEquals(shareKey, card.shareKey)
+        assertEquals("다시 고마워", card.message)
+    }
+
+    @Test
+    fun `개설자는 보낸 감사카드를 다시 조회한다`() {
+        givenSendableFundingAndContribution()
+        val contribution = contributionRepository.findByIdAndFundingIdForUpdate(CONTRIBUTION_ID, FUNDING_ID)!!
+        given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(funding()))
+        given(contributionRepository.findById(CONTRIBUTION_ID)).willReturn(Optional.of(contribution))
+        given(thankCardRepository.findByContributionId(CONTRIBUTION_ID)).willReturn(sentCard())
+
+        val response = service.getSent(OWNER_ID, FUNDING_ID, CONTRIBUTION_ID)
+
+        assertEquals("고마워", response.message)
+    }
+
+    @Test
+    fun `보내지 않았거나 권한이 없으면 감사카드를 수정할 수 없다`() {
+        givenSendableFundingAndContribution()
+        val request = UpdateContributionThankCardRequest("수정", ThankCardColor.BLUE)
+
+        val notSent = assertFailsWith<BusinessException> {
+            service.update(OWNER_ID, FUNDING_ID, CONTRIBUTION_ID, request)
+        }
+        val notOwner = assertFailsWith<BusinessException> {
+            service.update(OWNER_ID + 1000, FUNDING_ID, CONTRIBUTION_ID, request)
+        }
+
+        assertEquals(FundingErrorCode.CONTRIBUTION_THANK_CARD_NOT_FOUND, notSent.errorCode)
+        assertEquals(FundingErrorCode.FUNDING_OWNER_ONLY, notOwner.errorCode)
+    }
+
+    @Test
+    fun `취소된 펀딩이나 다른 펀딩의 보탬, 보내지 않은 카드는 조회할 수 없다`() {
+        givenSendableFundingAndContribution()
+        val contribution = contributionRepository.findByIdAndFundingIdForUpdate(CONTRIBUTION_ID, FUNDING_ID)!!
+        given(contributionRepository.findById(CONTRIBUTION_ID)).willReturn(Optional.of(contribution))
+
+        fun errorOf(fundingId: Long) =
+            assertFailsWith<BusinessException> { service.getSent(OWNER_ID, fundingId, CONTRIBUTION_ID) }.errorCode
+
+        given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(funding(FundingStatus.CANCELLED)))
+        assertEquals(FundingErrorCode.FUNDING_NOT_FOUND, errorOf(FUNDING_ID))
+
+        given(fundingRepository.findById(FUNDING_ID + 1)).willReturn(Optional.of(funding()))
+        assertEquals(FundingErrorCode.CONTRIBUTION_NOT_FOUND, errorOf(FUNDING_ID + 1))
+
+        given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(funding()))
+        assertEquals(FundingErrorCode.CONTRIBUTION_THANK_CARD_NOT_FOUND, errorOf(FUNDING_ID))
+    }
+
+    private fun sentCard(): ContributionThankCard =
+        ContributionThankCard(
+            contributionId = CONTRIBUTION_ID,
+            senderUserId = OWNER_ID,
+            message = "고마워",
+            sentAt = LocalDateTime.of(2026, 11, 1, 12, 0),
+        )
 
     private fun assertFriendsError(errorCode: FundingErrorCode, userId: Long) {
         val exception = assertFailsWith<BusinessException> {
