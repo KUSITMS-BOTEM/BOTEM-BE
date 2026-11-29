@@ -27,7 +27,8 @@ class KakaoOAuthClient(
 
     private val restClient = restClientBuilder.build()
 
-    private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(KAKAO_CIRCUIT_BREAKER)
+    private val loginCircuitBreaker = circuitBreakerRegistry.circuitBreaker(KAKAO_CIRCUIT_BREAKER)
+    private val friendsCircuitBreaker = circuitBreakerRegistry.circuitBreaker(KAKAO_FRIENDS_CIRCUIT_BREAKER)
 
     fun getLoginUri(redirectUri: String?): String =
         UriComponentsBuilder.fromUriString(AUTHORIZE_URI)
@@ -43,10 +44,10 @@ class KakaoOAuthClient(
         val resolvedRedirectUri = resolveRedirectUri(redirectUri)
 
         val (accessToken, userInfo) = try {
-            val accessToken = executeKakaoCall { requestAccessToken(code, resolvedRedirectUri) }
+            val accessToken = executeLoginCall { requestAccessToken(code, resolvedRedirectUri) }
 
             accessToken to (
-                executeKakaoCall {
+                executeLoginCall {
                     restClient.get()
                         .uri(USER_INFO_URI)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
@@ -74,7 +75,7 @@ class KakaoOAuthClient(
         val friendKakaoIds = mutableListOf<Long>()
         try {
             for (page in 0 until MAX_FRIEND_PAGES) {
-                val response = executeKakaoCall {
+                val response = executeFriendsCall {
                     restClient.get()
                         .uri(FRIENDS_URI, FRIENDS_PAGE_SIZE, page * FRIENDS_PAGE_SIZE)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
@@ -118,8 +119,11 @@ class KakaoOAuthClient(
             ?: throw BusinessException(AuthErrorCode.KAKAO_LOGIN_FAILED)
     }
 
-    private fun <T> executeKakaoCall(request: () -> T): T =
-        circuitBreaker.executeSupplier { request() }
+    private fun <T> executeLoginCall(request: () -> T): T =
+        loginCircuitBreaker.executeSupplier { request() }
+
+    private fun <T> executeFriendsCall(request: () -> T): T =
+        friendsCircuitBreaker.executeSupplier { request() }
 
     // 카카오가 인가 코드를 임의 주소로 보내지 않도록 허용 목록과 정확히 일치하는 값만 사용
     private fun resolveRedirectUri(redirectUri: String?): String {
@@ -139,6 +143,7 @@ class KakaoOAuthClient(
         private const val LOGIN_SCOPES = "profile_nickname,profile_image,account_email,friends"
         private const val FRIENDS_PAGE_SIZE = 100
         private const val KAKAO_CIRCUIT_BREAKER = "kakao"
+        private const val KAKAO_FRIENDS_CIRCUIT_BREAKER = "kakaoFriends"
 
         // ponytail: 로그인마다 최대 5,000명까지만 연결한다. 친구가 더 많은 사용자가 생기면 비동기 동기화로 옮긴다
         private const val MAX_FRIEND_PAGES = 50

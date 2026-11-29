@@ -124,7 +124,7 @@ flowchart LR
 - **요청 추적**: 요청마다 ID를 발급해 로그(MDC), 응답 헤더 `X-Request-Id`, Sentry 태그에 같은 값을 남긴다. 프론트가 오류를 전달할 때 이 값으로 서버 로그와 Sentry 이벤트를 바로 찾는다.
 - **지연 로딩 범위 제한**: `open-in-view: false`로 트랜잭션 밖에서 지연 로딩 쿼리가 실행되지 않게 해, 커넥션 점유가 응답 직렬화까지 늘어나지 않게 했다.
 - **외부 호출 타임아웃**: 카카오 등 HTTP 클라이언트는 연결 3초, 응답 5초로 제한한다.
-- **외부 연동 회로**: Prometheus의 `resilience4j_circuitbreaker_state`, `resilience4j_circuitbreaker_calls_seconds_*`, `resilience4j_circuitbreaker_failure_rate`로 `kakao`, `s3` 회로를 관측한다. Grafana에서는 회로 OPEN 상태, 실패율, 느린 호출 비율을 패널로 두고 OPEN 상태가 1분 이상 지속되면 알림을 보낸다.
+- **외부 연동 회로**: Prometheus의 `resilience4j_circuitbreaker_state`, `resilience4j_circuitbreaker_calls_seconds_*`, `resilience4j_circuitbreaker_failure_rate`로 `kakao`, `kakaoFriends`, `s3` 회로를 관측한다. Grafana에서는 회로 OPEN 상태, 실패율, 느린 호출 비율을 패널로 둔다. 회로는 30초 뒤 HALF_OPEN으로 바뀌므로, 알림은 `sum without(state) (resilience4j_circuitbreaker_state{state=~"open|half_open"}) > 0`을 회로별로 1분간 유지할 때 발생시킨다. OPEN↔HALF_OPEN 반복도 같은 회로 시계열로 관측하며, CLOSED가 되어 조건이 거짓이면 알림을 해제한다.
 
 ## 4. 확장 계획
 

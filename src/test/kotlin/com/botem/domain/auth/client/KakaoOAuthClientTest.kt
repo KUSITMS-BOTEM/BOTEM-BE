@@ -151,6 +151,21 @@ class KakaoOAuthClientTest {
         assertEquals(AuthErrorCode.KAKAO_UNAVAILABLE, exception.errorCode)
     }
 
+    @Test
+    fun `친구 조회 회로가 열려도 필수 로그인은 친구 없이 계속한다`() {
+        circuitBreakerRegistry.circuitBreaker("kakaoFriends").transitionToOpenState()
+        kakaoServer.expect(requestTo(TOKEN_URI))
+            .andRespond(withSuccess("""{ "access_token": "kakao-token" }""", MediaType.APPLICATION_JSON))
+        kakaoServer.expect(requestTo(USER_INFO_URI))
+            .andRespond(withSuccess("""{ "id": 12345, "kakao_account": {} }""", MediaType.APPLICATION_JSON))
+
+        val profile = client.login("auth-code", null)
+
+        kakaoServer.verify()
+        assertEquals(12345L, profile.userInfo.id)
+        assertEquals(emptyList(), profile.friendKakaoIds)
+    }
+
     private fun friendsUri(offset: Int) = "https://kapi.kakao.com/v1/api/talk/friends?limit=100&offset=$offset"
 
     companion object {
