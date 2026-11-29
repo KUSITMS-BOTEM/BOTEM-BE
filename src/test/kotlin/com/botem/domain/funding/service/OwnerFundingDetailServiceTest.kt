@@ -136,6 +136,7 @@ class OwnerFundingDetailServiceTest {
 
         val response = service.getManagementDetail(OWNER_ID, FUNDING_ID)
 
+        assertEquals(45_500L, response.confirmedAmount)
         assertEquals(45, response.confirmedPercentage)
         assertEquals(15, response.pendingPercentage)
         assertEquals(2, response.pendingContributionCount)

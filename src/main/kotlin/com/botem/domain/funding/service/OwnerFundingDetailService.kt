@@ -84,6 +84,7 @@ class OwnerFundingDetailService(
             } else {
                 null
             },
+            confirmedAmount = confirmedAmount,
             confirmedPercentage = progressPercentage(confirmedAmount, funding.targetAmount),
             pendingPercentage = progressPercentage(
                 contributions.sumAmount(ContributionStatus.PENDING_CONFIRMATION),
