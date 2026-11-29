@@ -450,6 +450,7 @@ class FundingControllerTest {
                 revealAt = null,
                 recipientWithdrawn = false,
                 remainingDays = 3L,
+                confirmedAmount = 40_000L,
                 confirmedPercentage = 40,
                 pendingPercentage = 10,
                 pendingContributionCount = 1,
@@ -478,6 +479,7 @@ class FundingControllerTest {
             .andExpect(jsonPath("$.data.celebrantName").value("지유"))
             .andExpect(jsonPath("$.data.managementState").value("NO_PARTICIPANTS"))
             .andExpect(jsonPath("$.data.recommendedAmount").value(25_000))
+            .andExpect(jsonPath("$.data.confirmedAmount").value(40_000))
             .andExpect(jsonPath("$.data.pendingContributionCount").value(1))
             .andExpect(jsonPath("$.data.actions.canCloseEarly").value(true))
             .andExpect(jsonPath("$.data.product.sellerName").value("BOTEM 브랜드샵"))
