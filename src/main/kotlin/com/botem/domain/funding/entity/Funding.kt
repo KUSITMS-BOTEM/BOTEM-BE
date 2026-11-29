@@ -203,6 +203,11 @@ class Funding(
     fun isContributionClosed(now: LocalDateTime): Boolean =
         earlyClosedAt != null || !deadline.isAfter(now)
 
+    // 위시·추천 상품의 '펀딩 중' 표시 기준. 마감·조기 마감·결과 열람 뒤는 완료 전이어도 진행 중이 아니다.
+    // 홈 펀딩 카드의 IN_PROGRESS와 달리 마감 후 공개 전인 서프라이즈도 제외한다
+    fun isInProgress(now: LocalDateTime): Boolean =
+        (status == FundingStatus.FUNDING || status == FundingStatus.CLOSED) && !isContributionClosed(now)
+
     fun changeProduct(
         newProduct: FundingProductSnapshot,
         changedAt: LocalDateTime,

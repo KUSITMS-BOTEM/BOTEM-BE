@@ -17,12 +17,15 @@ import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.LocalDateTime
 
 @Service
 class WishService(
     private val wishRepository: WishRepository,
     private val fundingRepository: FundingRepository,
     private val recommendedProductService: RecommendedProductService,
+    private val clock: Clock,
 ) {
 
     // 운영자가 나중에 상품 정보를 바꿔도 담은 시점의 위시는 그대로 두도록 상품 정보를 복사해 저장
@@ -81,21 +84,22 @@ class WishService(
     private fun toResponses(userId: Long, wishes: List<Wish>): List<WishResponse> {
         if (wishes.isEmpty()) return emptyList()
 
-        val fundingIdByWishId = fundingRepository
+        val fundingByWishId = fundingRepository
             .findAllByOwnerIdAndProductSourceWishIdInAndStatusNotIn(userId, wishes.map { it.id }, ENDED_FUNDING_STATUSES)
-            .associate { it.product.sourceWishId to it.id }
+            .associateBy { it.product.sourceWishId }
+        val now = LocalDateTime.now(clock)
         val discontinuedProductIds = recommendedProductService
             .findDiscontinuedProductIds(wishes.mapNotNull { it.recommendedProductId })
 
         return wishes.map { wish ->
-            val fundingId = fundingIdByWishId[wish.id]
+            val funding = fundingByWishId[wish.id]
             val status = when {
-                fundingId != null -> WishStatus.FUNDING
+                funding != null -> WishStatus.FUNDING
                 wish.recommendedProductId in discontinuedProductIds -> WishStatus.DISCONTINUED
                 else -> WishStatus.AVAILABLE
             }
 
-            WishResponse.from(wish, status, fundingId)
+            WishResponse.from(wish, status, funding?.id, funding?.isInProgress(now) == true)
         }
     }
 
