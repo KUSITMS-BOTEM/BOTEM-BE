@@ -5,6 +5,7 @@ import com.botem.domain.user.dto.response.ProfileImageUploadUrlResponse
 import com.botem.global.exception.BusinessException
 import com.botem.global.exception.CommonErrorCode
 import com.botem.global.property.S3Properties
+import com.botem.global.resilience.S3CircuitBreaker
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.scheduling.annotation.Async
@@ -21,6 +22,7 @@ class ProfileImageService(
     private val s3Presigner: S3Presigner,
     private val s3Client: S3Client,
     private val s3Properties: S3Properties,
+    private val s3CircuitBreaker: S3CircuitBreaker,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -76,9 +78,11 @@ class ProfileImageService(
         val prefix = "$KEY_PREFIX/${event.userId}/"
 
         runCatching {
-            s3Client.listObjectsV2Paginator { it.bucket(s3Properties.bucket).prefix(prefix) }
-                .contents()
-                .forEach { image -> s3Client.deleteObject { it.bucket(s3Properties.bucket).key(image.key()) } }
+            s3CircuitBreaker.execute {
+                s3Client.listObjectsV2Paginator { it.bucket(s3Properties.bucket).prefix(prefix) }
+                    .contents()
+                    .forEach { image -> s3Client.deleteObject { it.bucket(s3Properties.bucket).key(image.key()) } }
+            }
         }.onFailure { log.error("탈퇴 회원 프로필 이미지 삭제 실패. prefix={}", prefix, it) }
     }
 
