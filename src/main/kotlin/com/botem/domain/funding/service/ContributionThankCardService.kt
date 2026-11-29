@@ -1,6 +1,7 @@
 package com.botem.domain.funding.service
 
 import com.botem.domain.funding.dto.request.SendContributionThankCardRequest
+import com.botem.domain.funding.dto.request.UpdateContributionThankCardRequest
 import com.botem.domain.funding.dto.response.ContributionThankCardDetailResponse
 import com.botem.domain.funding.dto.response.ContributionThankCardResponse
 import com.botem.domain.funding.dto.response.RollingPaperMessageType
@@ -75,6 +76,45 @@ class ContributionThankCardService(
 
         return toSendResponse(thankCard)
     }
+
+    @Transactional(readOnly = true)
+    fun getSent(userId: Long, fundingId: Long, contributionId: Long): ContributionThankCardResponse {
+        val funding = fundingRepository.findById(fundingId)
+            .orElse(null)
+            ?.takeIf { it.status != FundingStatus.CANCELLED }
+            ?: throw BusinessException(FundingErrorCode.FUNDING_NOT_FOUND)
+        validateSender(funding, userId)
+        contributionRepository.findById(contributionId)
+            .orElse(null)
+            ?.takeIf { it.fundingId == fundingId }
+            ?: throw BusinessException(FundingErrorCode.CONTRIBUTION_NOT_FOUND)
+
+        return toSendResponse(findThankCard(contributionId))
+    }
+
+    @Transactional
+    fun update(
+        userId: Long,
+        fundingId: Long,
+        contributionId: Long,
+        request: UpdateContributionThankCardRequest,
+    ): ContributionThankCardResponse {
+        val funding = fundingRepository.findByIdForUpdate(fundingId)
+            ?.takeIf { it.status != FundingStatus.CANCELLED }
+            ?: throw BusinessException(FundingErrorCode.FUNDING_NOT_FOUND)
+        validateSender(funding, userId)
+        contributionRepository.findByIdAndFundingIdForUpdate(contributionId, fundingId)
+            ?: throw BusinessException(FundingErrorCode.CONTRIBUTION_NOT_FOUND)
+
+        val thankCard = findThankCard(contributionId)
+        thankCard.edit(normalizeMessage(request.message), request.paperColor)
+
+        return toSendResponse(thankCard)
+    }
+
+    private fun findThankCard(contributionId: Long): ContributionThankCard =
+        contributionThankCardRepository.findByContributionId(contributionId)
+            ?: throw BusinessException(FundingErrorCode.CONTRIBUTION_THANK_CARD_NOT_FOUND)
 
     private fun validateSender(funding: Funding, userId: Long) {
         when (funding.type) {

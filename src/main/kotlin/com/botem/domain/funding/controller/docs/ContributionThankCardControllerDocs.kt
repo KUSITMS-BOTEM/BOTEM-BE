@@ -1,6 +1,7 @@
 package com.botem.domain.funding.controller.docs
 
 import com.botem.domain.funding.dto.request.SendContributionThankCardRequest
+import com.botem.domain.funding.dto.request.UpdateContributionThankCardRequest
 import com.botem.domain.funding.dto.response.ContributionThankCardDetailResponse
 import com.botem.domain.funding.dto.response.ContributionThankCardResponse
 import com.botem.domain.funding.dto.response.SurpriseThankCardFriendsResponse
@@ -24,6 +25,7 @@ interface ContributionThankCardControllerDocs {
             메시지는 공백 제거 후 Unicode 코드 포인트 기준 1~50자이며, 보탬 한 건에 한 번만 전송할 수 있습니다.
             paperColor는 편지지 색상으로 ORANGE·LIME·PINK·BLUE 중 하나이며, 생략하면 LIME입니다.
             같은 보탬에 다시 요청하면 최초 감사카드를 반환하고 메시지·색상·전송 시각은 변경하지 않습니다.
+            보낸 카드의 내용을 바꾸려면 감사카드 수정 API를 사용합니다.
             응답의 shareUrl은 이미지 저장·공유하기·카카오톡 공유 화면 진입에 사용합니다.
         """,
     )
@@ -64,6 +66,93 @@ interface ContributionThankCardControllerDocs {
         @Parameter(description = "펀딩 ID") fundingId: Long,
         @Parameter(description = "보탬 ID") contributionId: Long,
         request: SendContributionThankCardRequest,
+    ): ApiResponse<ContributionThankCardResponse>
+
+    @Operation(
+        summary = "보낸 감사카드 조회",
+        description = """
+            감사카드를 보낼 수 있는 사람(일반 펀딩은 개설자, 공개 후 연 서프라이즈는 수신자)이 보낸 카드를 다시 봅니다.
+            감사카드를 이미 보낸 보탬(thankCardSent가 true)에서 사용합니다.
+        """,
+    )
+    @ApiResponses(
+        SwaggerApiResponse(
+            responseCode = "200",
+            description = "조회 성공",
+            content = [Content(examples = [ExampleObject(value = SEND_RESPONSE_EXAMPLE)])],
+        ),
+        SwaggerApiResponse(responseCode = "401", description = "인증 실패"),
+        SwaggerApiResponse(
+            responseCode = "403",
+            description = "감사카드 발송 권한이 없음",
+            content = [Content(examples = [ExampleObject(value = OWNER_ONLY_EXAMPLE)])],
+        ),
+        SwaggerApiResponse(
+            responseCode = "404",
+            description = "펀딩·보탬 없음 또는 아직 감사카드를 보내지 않음",
+            content = [
+                Content(
+                    examples = [
+                        ExampleObject(name = "보탬 없음", value = CONTRIBUTION_NOT_FOUND_EXAMPLE),
+                        ExampleObject(name = "감사카드 없음", value = THANK_CARD_NOT_FOUND_EXAMPLE),
+                    ],
+                ),
+            ],
+        ),
+    )
+    fun getSentThankCard(
+        @Parameter(hidden = true) userId: Long,
+        @Parameter(description = "펀딩 ID") fundingId: Long,
+        @Parameter(description = "보탬 ID") contributionId: Long,
+    ): ApiResponse<ContributionThankCardResponse>
+
+    @Operation(
+        summary = "보낸 감사카드 수정",
+        description = """
+            보낸 감사카드의 메시지와 편지지 색상을 바꿉니다. 횟수와 기간 제한은 없습니다.
+            message와 paperColor를 모두 보내야 하며, 메시지 규칙은 보내기와 같습니다.
+            공유 링크(shareUrl)와 최초 전송 시각(sentAt)은 유지되고, 이미 공유한 링크에도 바뀐 내용이 보입니다.
+        """,
+    )
+    @RequestBody(
+        required = true,
+        content = [Content(examples = [ExampleObject(value = SEND_REQUEST_EXAMPLE)])],
+    )
+    @ApiResponses(
+        SwaggerApiResponse(
+            responseCode = "200",
+            description = "수정 성공",
+            content = [Content(examples = [ExampleObject(value = SEND_RESPONSE_EXAMPLE)])],
+        ),
+        SwaggerApiResponse(
+            responseCode = "400",
+            description = "메시지 입력 오류 또는 편지지 색상 누락",
+            content = [Content(examples = [ExampleObject(value = INVALID_MESSAGE_EXAMPLE)])],
+        ),
+        SwaggerApiResponse(responseCode = "401", description = "인증 실패"),
+        SwaggerApiResponse(
+            responseCode = "403",
+            description = "감사카드 발송 권한이 없음",
+            content = [Content(examples = [ExampleObject(value = OWNER_ONLY_EXAMPLE)])],
+        ),
+        SwaggerApiResponse(
+            responseCode = "404",
+            description = "펀딩·보탬 없음 또는 아직 감사카드를 보내지 않음",
+            content = [
+                Content(
+                    examples = [
+                        ExampleObject(name = "보탬 없음", value = CONTRIBUTION_NOT_FOUND_EXAMPLE),
+                        ExampleObject(name = "감사카드 없음", value = THANK_CARD_NOT_FOUND_EXAMPLE),
+                    ],
+                ),
+            ],
+        ),
+    )
+    fun updateThankCard(
+        @Parameter(hidden = true) userId: Long,
+        @Parameter(description = "펀딩 ID") fundingId: Long,
+        @Parameter(description = "보탬 ID") contributionId: Long,
+        request: UpdateContributionThankCardRequest,
     ): ApiResponse<ContributionThankCardResponse>
 
     @Operation(

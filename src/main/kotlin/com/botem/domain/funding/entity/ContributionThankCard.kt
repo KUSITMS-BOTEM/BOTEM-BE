@@ -34,8 +34,7 @@ class ContributionThankCard(
     @Column(nullable = false, updatable = false)
     val senderUserId: Long,
 
-    @Column(nullable = false, length = MAX_MESSAGE_LENGTH)
-    val message: String,
+    message: String,
 
     @Column(nullable = false, updatable = false, length = SHARE_KEY_LENGTH)
     val shareKey: String = generateShareKey(),
@@ -43,20 +42,38 @@ class ContributionThankCard(
     @Column(nullable = false, updatable = false)
     val sentAt: LocalDateTime,
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, updatable = false, length = 20)
-    val paperColor: ThankCardColor = ThankCardColor.LIME,
+    paperColor: ThankCardColor = ThankCardColor.LIME,
 ) : BaseEntity() {
 
+    // 메시지와 편지지 색상은 보낸 뒤에도 고칠 수 있다. 공유 키와 최초 전송 시각은 바꾸지 않는다
+    @Column(nullable = false, length = MAX_MESSAGE_LENGTH)
+    var message: String = message
+        protected set
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    var paperColor: ThankCardColor = paperColor
+        protected set
+
     init {
-        require(message.isNotBlank()) { "감사 메시지는 비어 있을 수 없습니다" }
-        require(hasValidMessageLength(message)) { "감사 메시지는 ${MAX_MESSAGE_LENGTH}자 이하여야 합니다" }
+        validateMessage(message)
         require(SHARE_KEY_REGEX.matches(shareKey)) { "감사 카드 공유 키 형식이 올바르지 않습니다" }
     }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0
+
+    fun edit(message: String, paperColor: ThankCardColor) {
+        validateMessage(message)
+        this.message = message
+        this.paperColor = paperColor
+    }
+
+    private fun validateMessage(message: String) {
+        require(message.isNotBlank()) { "감사 메시지는 비어 있을 수 없습니다" }
+        require(hasValidMessageLength(message)) { "감사 메시지는 ${MAX_MESSAGE_LENGTH}자 이하여야 합니다" }
+    }
 
     companion object {
         const val MAX_MESSAGE_LENGTH = 50
