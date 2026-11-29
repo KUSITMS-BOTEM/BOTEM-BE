@@ -68,6 +68,10 @@ allOpen {
 
 tasks.withType<Test> {
 	systemProperty("spring.profiles.active", "test")
+	// GitHub Actions에서 여러 Spring 테스트 컨텍스트가 한 JVM에 누적되지 않도록 캐시를 제한한다.
+	// 테스트 프로세스 힙은 Gradle 데몬과 분리해, 외부 연동·DB 테스트가 함께 실행돼도 OOM을 방지한다.
+	systemProperty("spring.test.context.cache.maxSize", "8")
+	maxHeapSize = "1g"
 }
 
 // 실제 MySQL(Testcontainers)이 필요한 마이그레이션 검증은 일반 테스트에서 빼고 별도 작업으로 실행한다.
