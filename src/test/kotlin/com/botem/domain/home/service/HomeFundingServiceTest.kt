@@ -237,6 +237,70 @@ class HomeFundingServiceTest {
     }
 
     @Test
+    fun `결과를 연 생일 펀딩은 선물 선택 전후와 조기 공개 여부에 관계없이 인증 완료 전 카드로 반환한다`() {
+        val openedBeforeGiftChoice = funding(
+            id = 1L,
+            type = FundingType.BIRTHDAY,
+            status = FundingStatus.GIFT_PREPARING,
+            deadline = LocalDateTime.of(2026, 11, 7, 23, 59),
+        ).also { setField(it, "resultOpenedAt", LocalDateTime.of(2026, 11, 8, 9, 0)) }
+        val openedAfterGiftChoice = funding(
+            id = 2L,
+            type = FundingType.BIRTHDAY,
+            status = FundingStatus.WAITING_GIFT_VERIFICATION,
+            deadline = LocalDateTime.of(2026, 11, 7, 23, 59),
+        ).also { setField(it, "resultOpenedAt", LocalDateTime.of(2026, 11, 8, 9, 0)) }
+        val earlyOpened = funding(
+            id = 3L,
+            type = FundingType.BIRTHDAY,
+            status = FundingStatus.GIFT_PREPARING,
+            deadline = LocalDateTime.of(2026, 11, 12, 23, 59),
+        ).also {
+            setField(it, "earlyClosedAt", LocalDateTime.of(2026, 11, 8, 8, 0))
+            setField(it, "resultOpenedAt", LocalDateTime.of(2026, 11, 8, 9, 0))
+        }
+        val completed = funding(
+            id = 4L,
+            type = FundingType.BIRTHDAY,
+            status = FundingStatus.GIFT_PREPARING,
+            deadline = LocalDateTime.of(2026, 11, 7, 23, 59),
+        ).also {
+            setField(it, "resultOpenedAt", LocalDateTime.of(2026, 11, 8, 9, 0))
+            setField(it, "completedAt", LocalDateTime.of(2026, 11, 8, 10, 0))
+        }
+        val surprise = funding(
+            id = 5L,
+            type = FundingType.SURPRISE,
+            status = FundingStatus.GIFT_PREPARING,
+            deadline = LocalDateTime.of(2026, 11, 7, 23, 59),
+            revealAt = LocalDateTime.of(2026, 11, 9, 0, 0),
+        ).also { setField(it, "resultOpenedAt", LocalDateTime.of(2026, 11, 8, 9, 0)) }
+        given(fundingRepository.findAllByOwnerIdAndStatusIn(USER_ID, CANDIDATE_STATUSES))
+            .willReturn(listOf(openedBeforeGiftChoice, openedAfterGiftChoice, earlyOpened, completed, surprise))
+        given(contributionRepository.summarizeByFundingIds(listOf(1L, 2L, 3L, 4L, 5L)))
+            .willReturn(
+                listOf(
+                    summary(fundingId = 1L, confirmedAmount = 100_000L, participantCount = 3L),
+                    summary(fundingId = 2L, confirmedAmount = 100_000L, participantCount = 2L),
+                    summary(fundingId = 3L, confirmedAmount = 100_000L, participantCount = 4L),
+                ),
+            )
+
+        val response = service.getHomeFundings(USER_ID)
+        val cards = response.fundingCards.associateBy { it.fundingId }
+
+        assertEquals(setOf(1L, 2L, 3L, 5L), cards.keys)
+        assertEquals(HomeFundingCardType.OPENED_UNVERIFIED, cards.getValue(1L).cardType)
+        assertEquals(HomeFundingCardType.OPENED_UNVERIFIED, cards.getValue(2L).cardType)
+        assertEquals(HomeFundingCardType.OPENED_UNVERIFIED, cards.getValue(3L).cardType)
+        assertEquals(100_000L, cards.getValue(1L).targetAmount)
+        assertEquals(3L, cards.getValue(1L).participantCount)
+        assertEquals(100, cards.getValue(1L).confirmedPercentage)
+        assertEquals(HomeFundingCardType.IN_PROGRESS, cards.getValue(5L).cardType)
+        assertEquals(1, response.activeFundingCount)
+    }
+
+    @Test
     fun `목표 금액과 참여자 집계 및 달성률을 반환하고 진행 중 펀딩이 다섯 개면 개설을 제한한다`() {
         val fundings = (1L..5L).map { id ->
             funding(
@@ -395,6 +459,7 @@ class HomeFundingServiceTest {
             FundingStatus.CLOSED,
             FundingStatus.GIFT_PREPARING,
             FundingStatus.WAITING_REVEAL,
+            FundingStatus.WAITING_GIFT_VERIFICATION,
         )
     }
 }

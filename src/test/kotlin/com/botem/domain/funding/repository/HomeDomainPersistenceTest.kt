@@ -88,6 +88,22 @@ class HomeDomainPersistenceTest {
     }
 
     @Test
+    fun `홈 카드 후보 조회에 선물 인증 대기 생일 펀딩을 포함하고 완료 펀딩은 제외한다`() {
+        val owner = saveUser()
+        val account = savePayoutAccount(owner.id)
+        val wish = wishRepository.saveAndFlush(wish(owner.id, "생일 선물"))
+        val waitingForVerification = fundingRepository.saveAndFlush(funding(owner.id, account, wish))
+        val completed = fundingRepository.saveAndFlush(funding(owner.id, account, wish))
+        updateFundingStatus(waitingForVerification.id, FundingStatus.WAITING_GIFT_VERIFICATION)
+        updateFundingStatus(completed.id, FundingStatus.COMPLETED)
+        entityManager.clear()
+
+        val candidates = fundingRepository.findAllByOwnerIdAndStatusIn(owner.id, HOME_CARD_CANDIDATE_STATUSES)
+
+        assertEquals(listOf(waitingForVerification.id), candidates.map(Funding::id))
+    }
+
+    @Test
     fun `위시를 저장하고 사용자별 최신순으로 조회한다`() {
         val user = saveUser()
         val first = wishRepository.saveAndFlush(wish(user.id, "첫 번째 선물"))
@@ -731,6 +747,13 @@ class HomeDomainPersistenceTest {
         private val ENDED_FUNDING_STATUSES = setOf(
             FundingStatus.COMPLETED,
             FundingStatus.CANCELLED,
+        )
+        private val HOME_CARD_CANDIDATE_STATUSES = setOf(
+            FundingStatus.FUNDING,
+            FundingStatus.CLOSED,
+            FundingStatus.GIFT_PREPARING,
+            FundingStatus.WAITING_REVEAL,
+            FundingStatus.WAITING_GIFT_VERIFICATION,
         )
     }
 }
