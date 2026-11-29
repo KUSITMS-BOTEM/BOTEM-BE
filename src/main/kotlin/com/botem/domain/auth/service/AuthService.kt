@@ -58,6 +58,8 @@ class AuthService(
                         nickname = nickname,
                         profileImageUrl = profile.profileImageUrl,
                         email = email,
+                        // 온보딩 입력칸을 미리 채우는 값이라 가입할 때만 저장한다
+                        birthday = userInfo.kakaoAccount.solarBirthday(),
                     ),
                 )
 

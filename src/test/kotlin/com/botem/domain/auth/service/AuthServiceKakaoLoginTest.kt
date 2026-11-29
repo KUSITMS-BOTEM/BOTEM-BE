@@ -16,6 +16,7 @@ import com.botem.global.exception.BusinessException
 import com.botem.global.jwt.JwtProvider
 import com.botem.global.property.WishProfileProperties
 import java.time.LocalDateTime
+import java.time.MonthDay
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -28,6 +29,7 @@ import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.argThat
 import org.mockito.BDDMockito.given
 import org.mockito.BDDMockito.willThrow
+import org.mockito.Mockito.clearInvocations
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
@@ -184,6 +186,50 @@ class AuthServiceKakaoLoginTest {
 
             assertNull(existingUser.email)
         }
+    }
+
+    @Test
+    fun `가입할 때 카카오의 양력 생일만 저장한다`() {
+        given(userRepository.save(any(User::class.java))).willAnswer { it.arguments[0] }
+        val cases = listOf(
+            ("1013" to "SOLAR") to MonthDay.of(10, 13),
+            ("0229" to "SOLAR") to MonthDay.of(2, 29),
+            ("1013" to "LUNAR") to null,
+            ("1332" to "SOLAR") to null,
+            (null to null) to null,
+        )
+
+        cases.forEach { (kakao, expected) ->
+            givenKakaoBirthday(birthday = kakao.first, birthdayType = kakao.second)
+            clearInvocations(userRepository)
+
+            authService.kakaoLogin("code", null)
+
+            verify(userRepository).save(argThat<User> { it.birthday == expected })
+        }
+    }
+
+    @Test
+    fun `기존 회원의 생일은 카카오 값으로 바꾸지 않는다`() {
+        val existingUser = User(kakaoId = KAKAO_ID, nickname = "보탬", profileImageUrl = null, birthday = MonthDay.of(1, 1))
+        given(userRepository.findByKakaoId(KAKAO_ID)).willReturn(existingUser)
+        givenKakaoBirthday(birthday = "1013", birthdayType = "SOLAR")
+
+        authService.kakaoLogin("code", null)
+
+        assertEquals(MonthDay.of(1, 1), existingUser.birthday)
+    }
+
+    private fun givenKakaoBirthday(birthday: String?, birthdayType: String?) {
+        given(kakaoOAuthClient.login("code", null)).willReturn(KakaoLoginProfile(
+            KakaoUserInfoResponse(
+                id = KAKAO_ID,
+                kakaoAccount = KakaoUserInfoResponse.KakaoAccount(
+                    profile = KakaoUserInfoResponse.Profile(nickname = "보탬", profileImageUrl = null),
+                    birthday = birthday,
+                    birthdayType = birthdayType,
+                ),
+            ), FRIEND_KAKAO_IDS))
     }
 
     private fun givenKakaoEmail(email: String, isEmailValid: Boolean?, isEmailVerified: Boolean?) {
