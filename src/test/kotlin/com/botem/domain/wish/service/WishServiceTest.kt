@@ -13,6 +13,7 @@ import com.botem.domain.product.entity.RecommendedProductStatus
 import com.botem.domain.product.exception.ProductErrorCode
 import com.botem.domain.product.repository.RecommendedProductRepository
 import com.botem.domain.product.service.RecommendedProductService
+import com.botem.domain.wish.dto.response.WishResponse
 import com.botem.domain.wish.entity.Wish
 import com.botem.domain.wish.entity.WishStatus
 import com.botem.domain.wish.exception.WishErrorCode
@@ -22,16 +23,22 @@ import com.botem.global.exception.BusinessException
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
 import org.springframework.dao.DataIntegrityViolationException
 import kotlin.test.assertEquals
 import java.time.LocalDateTime
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @DataJpaTest
-@Import(JpaAuditingConfig::class, WishService::class, RecommendedProductService::class)
+@Import(JpaAuditingConfig::class, WishService::class, RecommendedProductService::class, WishServiceTest.FixedClockConfig::class)
 class WishServiceTest {
 
     @Autowired
@@ -113,6 +120,32 @@ class WishServiceTest {
     }
 
     @Test
+    fun `마감·조기 마감·결과 열람 뒤에는 펀딩 ID는 유지하고 진행 중은 false다`() {
+        fun response(
+            status: FundingStatus = FundingStatus.FUNDING,
+            deadline: LocalDateTime = LocalDateTime.of(2026, 12, 1, 0, 0),
+            earlyClosedAt: LocalDateTime? = null,
+        ): WishResponse {
+            val wish = wishRepository.save(wishOf(saveProduct()))
+            val funding = saveFunding(sourceWishId = wish.id, status = status, deadline = deadline)
+            Funding::class.java.getDeclaredField("earlyClosedAt").apply {
+                isAccessible = true
+                set(funding, earlyClosedAt)
+            }
+
+            return wishService.getWish(USER_ID, wish.id).also { assertEquals(funding.id, it.fundingId) }
+        }
+
+        assertTrue(response().fundingInProgress)
+        // 마감 전 목표 달성
+        assertTrue(response(status = FundingStatus.CLOSED).fundingInProgress)
+        assertFalse(response(deadline = LocalDateTime.of(2026, 11, 29, 12, 0)).fundingInProgress)
+        assertFalse(response(earlyClosedAt = LocalDateTime.of(2026, 11, 28, 0, 0)).fundingInProgress)
+        assertFalse(response(status = FundingStatus.GIFT_PREPARING).fundingInProgress)
+        assertFalse(response(status = FundingStatus.WAITING_REVEAL).fundingInProgress)
+    }
+
+    @Test
     fun `끝난 펀딩이나 친구가 연 서프라이즈 펀딩은 위시 상태에 반영하지 않는다`() {
         val wish = wishRepository.save(wishOf(saveProduct()))
         saveFunding(sourceWishId = wish.id, status = FundingStatus.COMPLETED)
@@ -165,6 +198,7 @@ class WishServiceTest {
         status: FundingStatus = FundingStatus.FUNDING,
         ownerId: Long = USER_ID,
         type: FundingType = FundingType.BIRTHDAY,
+        deadline: LocalDateTime = LocalDateTime.of(2026, 12, 1, 0, 0),
     ): Funding {
         val funding = Funding(
             ownerId = ownerId,
@@ -172,7 +206,7 @@ class WishServiceTest {
             type = type,
             title = "생일 선물 펀딩",
             targetAmount = 100_000L,
-            deadline = LocalDateTime.of(2026, 12, 1, 0, 0),
+            deadline = deadline,
             revealAt = null,
             story = null,
             promise = null,
@@ -223,6 +257,13 @@ class WishServiceTest {
                 status = status,
             ),
         )
+
+    @TestConfiguration
+    class FixedClockConfig {
+        // 2026-11-29 12:00 한국 시각
+        @Bean
+        fun clock(): Clock = Clock.fixed(Instant.parse("2026-11-29T03:00:00Z"), ZoneId.of("Asia/Seoul"))
+    }
 
     companion object {
         private const val USER_ID = 1L

@@ -19,14 +19,21 @@ import com.botem.global.exception.BusinessException
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
 import java.time.LocalDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @DataJpaTest
-@Import(JpaAuditingConfig::class, RecommendedProductService::class)
+@Import(JpaAuditingConfig::class, RecommendedProductService::class, RecommendedProductServiceTest.FixedClockConfig::class)
 class RecommendedProductServiceTest {
 
     @Autowired
@@ -95,6 +102,8 @@ class RecommendedProductServiceTest {
         assertNull(responses.getValue(inWish.id).fundingId)
         assertEquals(fundingWish.id, responses.getValue(inFunding.id).wishId)
         assertEquals(funding.id, responses.getValue(inFunding.id).fundingId)
+        assertTrue(responses.getValue(inFunding.id).fundingInProgress)
+        assertFalse(responses.getValue(inWish.id).fundingInProgress)
     }
 
     @Test
@@ -187,6 +196,13 @@ class RecommendedProductServiceTest {
                 displayOrder = displayOrder,
             ),
         )
+
+    @TestConfiguration
+    class FixedClockConfig {
+        // 2026-11-29 12:00 한국 시각
+        @Bean
+        fun clock(): Clock = Clock.fixed(Instant.parse("2026-11-29T03:00:00Z"), ZoneId.of("Asia/Seoul"))
+    }
 
     companion object {
         private const val USER_ID = 1L
