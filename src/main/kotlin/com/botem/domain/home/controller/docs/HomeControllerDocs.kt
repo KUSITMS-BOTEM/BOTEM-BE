@@ -20,9 +20,11 @@ interface HomeControllerDocs {
     @Operation(
         summary = "홈 펀딩 카드 조회",
         description = """
-            로그인한 사용자의 마감 후 팡을 열지 않은 펀딩과 진행 중인 펀딩 카드를 조회합니다.
+            로그인한 사용자의 마감 후 팡을 열지 않은 펀딩, 결과를 열었지만 선물 인증 전인 생일 펀딩, 진행 중인 펀딩 카드를 조회합니다.
             조기 마감한 생일 펀딩은 원래 마감일 전이어도 마감된 펀딩으로 보고, 팡을 열기 전까지 CLOSED_UNOPENED 카드로 반환합니다.
-            마감 카드를 먼저 반환하고, 진행 중 카드는 마감일 또는 서프라이즈 공개일이 가까운 순서로 반환합니다.
+            결과를 연 생일 펀딩은 선물 구매 선택 여부와 관계없이 인증 완료 전까지 OPENED_UNVERIFIED 카드로 반환합니다.
+            선물 인증을 완료한 생일 펀딩과 서프라이즈 펀딩은 OPENED_UNVERIFIED 카드로 반환하지 않습니다.
+            CLOSED_UNOPENED, OPENED_UNVERIFIED 카드를 먼저 반환하고, 진행 중 카드는 마감일 또는 서프라이즈 공개일이 가까운 순서로 반환합니다.
             목표 금액, 전체 참여자 수, 참여자 미리보기, 확정 및 확인 대기 달성률과 진행 중인 펀딩 개수를 함께 반환합니다.
             참여자 수는 취소된 참여를 제외하며, 로그인 참여자는 계정 기준으로 중복을 제거합니다.
             참여자 미리보기는 참여 시각이 빠른 순서로 카드당 최대 3명까지 반환합니다.
@@ -188,6 +190,33 @@ interface HomeControllerDocs {
                       },
                       {
                         "participantName": "보탬친구",
+                        "profileImageUrl": null
+                      }
+                    ],
+                    "remainingDays": null,
+                    "confirmedPercentage": 100,
+                    "pendingPercentage": 0,
+                    "pendingContributionCount": 0,
+                    "recipientName": null,
+                    "earlyOpenable": false,
+                    "surpriseStage": null
+                  },
+                  {
+                    "fundingId": 13,
+                    "shareKey": "fedcba9876543210fedcba9876543210",
+                    "cardType": "OPENED_UNVERIFIED",
+                    "fundingType": "BIRTHDAY",
+                    "productName": "닌텐도 스위치",
+                    "productImageUrl": "https://image.example.com/switch.jpg",
+                    "targetAmount": 360000,
+                    "participantCount": 5,
+                    "participantPreviews": [
+                      {
+                        "participantName": "지수",
+                        "profileImageUrl": "https://image.example.com/profile/jisu.jpg"
+                      },
+                      {
+                        "participantName": "도윤",
                         "profileImageUrl": null
                       }
                     ],
