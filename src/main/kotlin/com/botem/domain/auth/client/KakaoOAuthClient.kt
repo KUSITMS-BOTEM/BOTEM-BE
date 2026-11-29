@@ -28,7 +28,7 @@ class KakaoOAuthClient(
             .queryParam("client_id", kakaoProperties.clientId)
             .queryParam("redirect_uri", resolveRedirectUri(redirectUri))
             .queryParam("response_type", "code")
-            // scope를 지정하면 지정한 항목만 동의 화면에 나오므로 필수 항목도 함께 넣는다. friends는 선택 동의 (#248)
+            // scope를 지정하면 지정한 항목만 동의 화면에 나오므로 필수 항목도 함께 넣는다. birthday(#292)와 friends(#248)는 선택 동의
             .queryParam("scope", LOGIN_SCOPES)
             .encode()
             .toUriString()
@@ -116,7 +116,7 @@ class KakaoOAuthClient(
         private const val TOKEN_URI = "https://kauth.kakao.com/oauth/token"
         private const val USER_INFO_URI = "https://kapi.kakao.com/v2/user/me?secure_resource=true"
         private const val FRIENDS_URI = "https://kapi.kakao.com/v1/api/talk/friends?limit={limit}&offset={offset}"
-        private const val LOGIN_SCOPES = "profile_nickname,profile_image,account_email,friends"
+        private const val LOGIN_SCOPES = "profile_nickname,profile_image,account_email,birthday,friends"
         private const val FRIENDS_PAGE_SIZE = 100
 
         // ponytail: 로그인마다 최대 5,000명까지만 연결한다. 친구가 더 많은 사용자가 생기면 비동기 동기화로 옮긴다
