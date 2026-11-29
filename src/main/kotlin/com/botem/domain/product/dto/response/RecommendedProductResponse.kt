@@ -17,12 +17,14 @@ data class RecommendedProductResponse(
     val wishId: Long?,
     // 그 위시로 내가 연 펀딩이 끝나지 않았으면 그 펀딩 ID
     val fundingId: Long?,
+    val fundingInProgress: Boolean,
 ) {
     companion object {
         fun from(
             product: RecommendedProduct,
             wishId: Long? = null,
             fundingId: Long? = null,
+            fundingInProgress: Boolean = false,
         ): RecommendedProductResponse =
             RecommendedProductResponse(
                 id = product.id,
@@ -35,6 +37,7 @@ data class RecommendedProductResponse(
                 status = product.status,
                 wishId = wishId,
                 fundingId = fundingId,
+                fundingInProgress = fundingInProgress,
             )
     }
 }

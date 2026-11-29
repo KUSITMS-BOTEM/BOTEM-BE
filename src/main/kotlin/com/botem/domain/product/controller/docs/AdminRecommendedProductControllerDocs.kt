@@ -73,7 +73,8 @@ interface AdminRecommendedProductControllerDocs {
                 "category": "EARPHONE_HEADPHONE",
                 "status": "ON_SALE",
                 "wishId": null,
-                "fundingId": null
+                "fundingId": null,
+                "fundingInProgress": false
               },
               "error": null
             }

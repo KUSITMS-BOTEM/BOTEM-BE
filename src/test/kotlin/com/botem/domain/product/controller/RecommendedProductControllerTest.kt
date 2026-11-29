@@ -70,6 +70,7 @@ class RecommendedProductControllerTest {
             status = RecommendedProductStatus.ON_SALE,
             wishId = WISH_ID,
             fundingId = FUNDING_ID,
+            fundingInProgress = true,
         )
 
     @Test

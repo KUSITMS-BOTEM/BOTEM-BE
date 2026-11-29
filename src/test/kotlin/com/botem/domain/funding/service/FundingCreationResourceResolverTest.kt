@@ -18,6 +18,7 @@ import kotlin.test.assertNull
 import org.junit.jupiter.api.Test
 import org.mockito.BDDMockito.given
 import org.mockito.Mockito.mock
+import java.time.Clock
 
 class FundingCreationResourceResolverTest {
 
@@ -27,7 +28,7 @@ class FundingCreationResourceResolverTest {
         PayoutAccountEncryptionProperties(key = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="),
     )
     private val resolver = FundingCreationResourceResolver(
-        wishService = WishService(wishRepository, fundingRepository, mock(RecommendedProductService::class.java)),
+        wishService = WishService(wishRepository, fundingRepository, mock(RecommendedProductService::class.java), Clock.systemDefaultZone()),
         fundingRepository = fundingRepository,
         accountNumberCipher = cipher,
     )

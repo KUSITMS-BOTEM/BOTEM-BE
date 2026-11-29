@@ -106,6 +106,7 @@ class WishControllerTest {
             sellerName = "Apple 공식 브랜드관",
             status = status,
             fundingId = fundingId,
+            fundingInProgress = fundingId != null,
         )
 
     companion object {

@@ -14,12 +14,15 @@ import com.botem.global.exception.BusinessException
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.LocalDateTime
 
 @Service
 class RecommendedProductService(
     private val recommendedProductRepository: RecommendedProductRepository,
     private val wishRepository: WishRepository,
     private val fundingRepository: FundingRepository,
+    private val clock: Clock,
 ) {
 
     // 판매 종료 상품은 목록에서 숨기고, 공유 링크나 담긴 위시로 들어온 상세 조회에서만 상태와 함께 노출
@@ -79,7 +82,7 @@ class RecommendedProductService(
         val wishIdByProductId = wishRepository
             .findAllByUserIdAndRecommendedProductIdIn(userId, products.map { it.id })
             .associate { it.recommendedProductId to it.id }
-        val fundingIdByWishId = if (wishIdByProductId.isEmpty()) {
+        val fundingByWishId = if (wishIdByProductId.isEmpty()) {
             emptyMap()
         } else {
             fundingRepository
@@ -88,12 +91,14 @@ class RecommendedProductService(
                     wishIdByProductId.values,
                     ENDED_FUNDING_STATUSES,
                 )
-                .associate { it.product.sourceWishId to it.id }
+                .associateBy { it.product.sourceWishId }
         }
+        val now = LocalDateTime.now(clock)
 
         return products.map { product ->
             val wishId = wishIdByProductId[product.id]
-            RecommendedProductResponse.from(product, wishId, wishId?.let(fundingIdByWishId::get))
+            val funding = wishId?.let(fundingByWishId::get)
+            RecommendedProductResponse.from(product, wishId, funding?.id, funding?.isInProgress(now) == true)
         }
     }
 

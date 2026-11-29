@@ -15,12 +15,13 @@ import org.mockito.Mockito.mock
 import org.springframework.dao.DataIntegrityViolationException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import java.time.Clock
 
 class WishServiceConcurrencyTest {
 
     private val wishRepository = mock(WishRepository::class.java)
     private val recommendedProductService = mock(RecommendedProductService::class.java)
-    private val wishService = WishService(wishRepository, mock(FundingRepository::class.java), recommendedProductService)
+    private val wishService = WishService(wishRepository, mock(FundingRepository::class.java), recommendedProductService, Clock.systemDefaultZone())
 
     @Test
     fun `동시 요청이 중복 확인을 함께 통과해 유니크 제약에 걸리면 이미 담은 상품 예외로 응답한다`() {
