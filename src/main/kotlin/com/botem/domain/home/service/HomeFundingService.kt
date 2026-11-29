@@ -94,6 +94,7 @@ class HomeFundingService(
     ): HomeFundingCardResponse? {
         val cardType = when {
             isClosedUnopened(funding, now) -> HomeFundingCardType.CLOSED_UNOPENED
+            isOpenedUnverified(funding) -> HomeFundingCardType.OPENED_UNVERIFIED
             isInProgress(funding, summary, now) -> HomeFundingCardType.IN_PROGRESS
             else -> return null
         }
@@ -142,6 +143,13 @@ class HomeFundingService(
             funding.status in BIRTHDAY_CLOSED_CANDIDATE_STATUSES &&
             funding.isContributionClosed(now) &&
             funding.resultOpenedAt == null
+
+    // 선물 구매 선택 전에도 결과 공개 직후부터 홈에서 인증 흐름으로 진입할 수 있어야 한다.
+    // 인증 완료 시 Funding.completedAt이 기록되므로 별도 GiftVerification 조회 없이 N+1을 피한다.
+    private fun isOpenedUnverified(funding: Funding): Boolean =
+        funding.type == FundingType.BIRTHDAY &&
+            funding.resultOpenedAt != null &&
+            funding.completedAt == null
 
     private fun isInProgress(
         funding: Funding,
@@ -194,6 +202,7 @@ class HomeFundingService(
             FundingStatus.CLOSED,
             FundingStatus.GIFT_PREPARING,
             FundingStatus.WAITING_REVEAL,
+            FundingStatus.WAITING_GIFT_VERIFICATION,
         )
         private val BIRTHDAY_CLOSED_CANDIDATE_STATUSES = setOf(
             FundingStatus.FUNDING,
