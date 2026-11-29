@@ -3,14 +3,18 @@ package com.botem.global.ratelimit
 import com.botem.global.property.RateLimitProperties
 import jakarta.servlet.FilterChain
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.mock
+import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class RateLimitFilterTest {
 
@@ -19,6 +23,7 @@ class RateLimitFilterTest {
         RateLimitProperties(contributionPerMinute = 2, attachmentUploadUrlPerMinute = 3, guestAccessPerMinute = 1),
         JsonMapper.builder().build(),
         clock,
+        InMemoryRateLimitCounter(),
     )
 
     @Test
@@ -60,6 +65,29 @@ class RateLimitFilterTest {
             assertEquals(200, request("GET", "/api/fundings/share/$SHARE_KEY").status)
             assertEquals(200, request("POST", "/api/fundings/10/contributions/decisions").status)
         }
+    }
+
+    @Test
+    fun `카운터 저장소(Redis)에 장애가 나면 정상 사용자를 막지 않고 통과시킨다`() {
+        val failingFilter = RateLimitFilter(
+            RateLimitProperties(contributionPerMinute = 1, attachmentUploadUrlPerMinute = 1, guestAccessPerMinute = 1),
+            JsonMapper.builder().build(),
+            clock,
+        ) { _, _ -> throw IllegalStateException("Redis 연결 실패") }
+
+        repeat(3) {
+            val response = MockHttpServletResponse()
+            failingFilter.doFilter(MockHttpServletRequest("POST", CONTRIBUTIONS), response, FilterChain { _, _ -> })
+            assertEquals(200, response.status)
+        }
+    }
+
+    // 예외가 나야 필터가 장애로 보고 통과시킨다
+    @Test
+    fun `Redis 스크립트가 값을 돌려주지 않으면 카운터는 예외를 던진다`() {
+        val counter = RedisRateLimitCounter(mock(StringRedisTemplate::class.java))
+
+        assertFailsWith<IllegalStateException> { counter.increment("rate-limit:test", Duration.ofMinutes(2)) }
     }
 
     private fun post(path: String, realIp: String? = null): MockHttpServletResponse = request("POST", path, realIp)
