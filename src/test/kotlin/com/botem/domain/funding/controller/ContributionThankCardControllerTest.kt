@@ -1,6 +1,7 @@
 package com.botem.domain.funding.controller
 
 import com.botem.domain.funding.dto.request.SendContributionThankCardRequest
+import com.botem.domain.funding.dto.request.UpdateContributionThankCardRequest
 import com.botem.domain.funding.dto.response.ContributionThankCardDetailResponse
 import com.botem.domain.funding.dto.response.ContributionThankCardResponse
 import com.botem.domain.funding.dto.response.ContributionThankCardSenderRole
@@ -85,6 +86,40 @@ class ContributionThankCardControllerTest {
         }
 
         verifyNoInteractions(contributionThankCardService)
+    }
+
+    @Test
+    fun `보낸 감사카드를 다시 조회한다`() {
+        given(contributionThankCardService.getSent(USER_ID, FUNDING_ID, CONTRIBUTION_ID)).willReturn(
+            ContributionThankCardResponse(THANK_CARD_ID, CONTRIBUTION_ID, "고마워", ThankCardColor.PINK, NOW, SHARE_URL),
+        )
+
+        mockMvc.perform(
+            get("/api/fundings/{fundingId}/contributions/{contributionId}/thank-card", FUNDING_ID, CONTRIBUTION_ID)
+                .with(authentication(UsernamePasswordAuthenticationToken(USER_ID, null, emptyList()))),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.message").value("고마워"))
+            .andExpect(jsonPath("$.data.paperColor").value("PINK"))
+    }
+
+    @Test
+    fun `보낸 감사카드를 수정한다`() {
+        val request = UpdateContributionThankCardRequest("다시 고마워", ThankCardColor.BLUE)
+        given(contributionThankCardService.update(USER_ID, FUNDING_ID, CONTRIBUTION_ID, request)).willReturn(
+            ContributionThankCardResponse(THANK_CARD_ID, CONTRIBUTION_ID, request.message, request.paperColor, NOW, SHARE_URL),
+        )
+
+        mockMvc.perform(
+            put("/api/fundings/{fundingId}/contributions/{contributionId}/thank-card", FUNDING_ID, CONTRIBUTION_ID)
+                .with(authentication(UsernamePasswordAuthenticationToken(USER_ID, null, emptyList())))
+                .with(csrf())
+                .contentType("application/json")
+                .content("""{ "message": "다시 고마워", "paperColor": "BLUE" }"""),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.message").value("다시 고마워"))
+            .andExpect(jsonPath("$.data.paperColor").value("BLUE"))
     }
 
     @Test

@@ -451,6 +451,25 @@ class ContributionThankCardServiceTest {
         assertEquals(FundingErrorCode.FUNDING_OWNER_ONLY, notOwner.errorCode)
     }
 
+    @Test
+    fun `취소된 펀딩이나 다른 펀딩의 보탬, 보내지 않은 카드는 조회할 수 없다`() {
+        givenSendableFundingAndContribution()
+        val contribution = contributionRepository.findByIdAndFundingIdForUpdate(CONTRIBUTION_ID, FUNDING_ID)!!
+        given(contributionRepository.findById(CONTRIBUTION_ID)).willReturn(Optional.of(contribution))
+
+        fun errorOf(fundingId: Long) =
+            assertFailsWith<BusinessException> { service.getSent(OWNER_ID, fundingId, CONTRIBUTION_ID) }.errorCode
+
+        given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(funding(FundingStatus.CANCELLED)))
+        assertEquals(FundingErrorCode.FUNDING_NOT_FOUND, errorOf(FUNDING_ID))
+
+        given(fundingRepository.findById(FUNDING_ID + 1)).willReturn(Optional.of(funding()))
+        assertEquals(FundingErrorCode.CONTRIBUTION_NOT_FOUND, errorOf(FUNDING_ID + 1))
+
+        given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(funding()))
+        assertEquals(FundingErrorCode.CONTRIBUTION_THANK_CARD_NOT_FOUND, errorOf(FUNDING_ID))
+    }
+
     private fun sentCard(): ContributionThankCard =
         ContributionThankCard(
             contributionId = CONTRIBUTION_ID,
