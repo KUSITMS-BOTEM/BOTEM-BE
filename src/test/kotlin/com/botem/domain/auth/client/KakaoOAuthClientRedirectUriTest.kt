@@ -34,7 +34,7 @@ class KakaoOAuthClientRedirectUriTest {
     @Test
     fun `필수 동의 항목과 친구 목록 제공 동의를 함께 요청한다`() {
         assertThat(client.getLoginUri(null))
-            .contains("scope=profile_nickname,profile_image,account_email,friends")
+            .contains("scope=profile_nickname,profile_image,account_email,birthday,friends")
     }
 
     @Test
