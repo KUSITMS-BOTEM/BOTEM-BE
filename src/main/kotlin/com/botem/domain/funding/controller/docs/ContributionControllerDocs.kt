@@ -110,6 +110,11 @@ interface ContributionControllerDocs {
             ],
         ),
         SwaggerApiResponse(
+            responseCode = "503",
+            description = "롤링페이퍼 첨부 S3 확인 일시 실패 또는 S3 회로 개방",
+            content = [Content(examples = [ExampleObject(value = ATTACHMENT_CHECK_UNAVAILABLE_EXAMPLE)])],
+        ),
+        SwaggerApiResponse(
             responseCode = "429",
             description = "요청 횟수 초과 (금액 보태기·메시지로 보태기를 합쳐 IP당 1분에 10회). Retry-After 헤더의 초만큼 기다린 뒤 다시 요청",
             content = [Content(examples = [ExampleObject(value = TOO_MANY_REQUESTS_EXAMPLE)])],
@@ -185,6 +190,11 @@ interface ContributionControllerDocs {
                     ],
                 ),
             ],
+        ),
+        SwaggerApiResponse(
+            responseCode = "503",
+            description = "롤링페이퍼 첨부 S3 확인 일시 실패 또는 S3 회로 개방",
+            content = [Content(examples = [ExampleObject(value = ATTACHMENT_CHECK_UNAVAILABLE_EXAMPLE)])],
         ),
         SwaggerApiResponse(
             responseCode = "429",
@@ -433,6 +443,17 @@ interface ContributionControllerDocs {
               "error": {
                 "code": "FUNDING_002",
                 "message": "펀딩을 찾을 수 없습니다.",
+                "detail": null
+              }
+            }
+        """
+        private const val ATTACHMENT_CHECK_UNAVAILABLE_EXAMPLE = """
+            {
+              "success": false,
+              "data": null,
+              "error": {
+                "code": "FUNDING_052",
+                "message": "롤링페이퍼 첨부 파일 확인에 실패했습니다. 잠시 후 다시 시도해 주세요.",
                 "detail": null
               }
             }

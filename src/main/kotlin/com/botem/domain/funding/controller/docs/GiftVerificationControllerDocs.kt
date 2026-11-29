@@ -154,7 +154,7 @@ interface GiftVerificationControllerDocs {
         ),
         SwaggerApiResponse(
             responseCode = "503",
-            description = "S3 이미지 확인 일시 실패",
+            description = "S3 이미지 확인 일시 실패 또는 S3 회로 개방",
             content = [Content(examples = [ExampleObject(value = IMAGE_CHECK_UNAVAILABLE_EXAMPLE)])],
         ),
     )
