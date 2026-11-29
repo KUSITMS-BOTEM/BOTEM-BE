@@ -25,6 +25,8 @@ data class OwnerFundingDetailResponse(
     // 서프라이즈 받는 사람이 탈퇴했으면 true ('받는 사람이 보탬을 떠났어요'). 생일 펀딩은 false
     val recipientWithdrawn: Boolean,
     val remainingDays: Long?,
+    // 현재 모인 금액(입금 확인 완료 합계). 개설자에게만 보여준다
+    val confirmedAmount: Long,
     val confirmedPercentage: Int,
     val pendingPercentage: Int,
     val pendingContributionCount: Int,
