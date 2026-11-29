@@ -72,6 +72,8 @@ tasks.withType<Test> {
 // 실제 MySQL(Testcontainers)이 필요한 마이그레이션 검증은 일반 테스트에서 빼고 별도 작업으로 실행한다.
 // CI는 마이그레이션·엔티티·빌드 설정이 바뀐 PR에서만 migrationTest를 돌린다
 tasks.test {
+	// CI 시간을 줄이려고 테스트를 JVM 2개로 나눠 실행한다. 4개는 2개와 차이가 없었다 (#304)
+	maxParallelForks = 2
 	useJUnitPlatform {
 		excludeTags("migration", "erd", "redis")
 	}
