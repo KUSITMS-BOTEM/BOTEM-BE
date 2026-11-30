@@ -120,6 +120,11 @@ interface GuestContributionControllerDocs {
                 ),
             ],
         ),
+        SwaggerApiResponse(
+            responseCode = "503",
+            description = "롤링페이퍼 첨부 S3 확인 일시 실패 또는 S3 회로 개방",
+            content = [Content(examples = [ExampleObject(value = ATTACHMENT_CHECK_UNAVAILABLE_EXAMPLE)])],
+        ),
     )
     fun update(
         @Parameter(description = "펀딩 공유 키 (공유 링크의 32자리 값)") shareKey: String,
@@ -255,6 +260,17 @@ interface GuestContributionControllerDocs {
         """
         private const val CONTRIBUTION_NOT_FOUND_EXAMPLE = """
             { "success": false, "data": null, "error": { "code": "FUNDING_023", "message": "참여 내역을 찾을 수 없습니다.", "detail": null } }
+        """
+        private const val ATTACHMENT_CHECK_UNAVAILABLE_EXAMPLE = """
+            {
+              "success": false,
+              "data": null,
+              "error": {
+                "code": "FUNDING_052",
+                "message": "롤링페이퍼 첨부 파일 확인에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+                "detail": null
+              }
+            }
         """
         private const val NAME_DUPLICATED_EXAMPLE = """
             { "success": false, "data": null, "error": { "code": "FUNDING_036", "message": "이미 사용 중인 참여자 이름으로 변경할 수 없습니다.", "detail": null } }

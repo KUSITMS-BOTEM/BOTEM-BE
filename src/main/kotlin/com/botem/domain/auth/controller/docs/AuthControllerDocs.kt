@@ -126,6 +126,11 @@ interface AuthControllerDocs {
                 ),
             ],
         ),
+        SwaggerApiResponse(
+            responseCode = "503",
+            description = "카카오 로그인 회로가 열려 일시적으로 호출할 수 없음",
+            content = [Content(examples = [ExampleObject(name = "AUTH_007", value = KAKAO_UNAVAILABLE_EXAMPLE)])],
+        ),
     )
     fun kakaoLogin(request: KakaoLoginRequest): ResponseEntity<ApiResponse<KakaoLoginResponse>>
 
@@ -231,6 +236,14 @@ interface AuthControllerDocs {
               "success": false,
               "data": null,
               "error": { "code": "AUTH_005", "message": "허용되지 않은 redirect URI입니다.", "detail": null }
+            }
+        """
+
+        private const val KAKAO_UNAVAILABLE_EXAMPLE = """
+            {
+              "success": false,
+              "data": null,
+              "error": { "code": "AUTH_007", "message": "카카오 로그인 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.", "detail": null }
             }
         """
 

@@ -8,6 +8,8 @@ import com.botem.domain.funding.repository.FundingRepository
 import com.botem.global.exception.BusinessException
 import com.botem.global.exception.CommonErrorCode
 import com.botem.global.property.S3Properties
+import com.botem.global.resilience.S3CircuitBreaker
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -31,6 +33,7 @@ class RollingPaperAttachmentService(
     private val s3Presigner: S3Presigner,
     private val s3Client: S3Client,
     private val s3Properties: S3Properties,
+    private val s3CircuitBreaker: S3CircuitBreaker,
     private val clock: Clock,
 ) {
 
@@ -125,9 +128,14 @@ class RollingPaperAttachmentService(
 
     private fun getObjectMetadata(key: String): HeadObjectResponse =
         try {
-            s3Client.headObject { request ->
-                request.bucket(s3Properties.bucket).key(key)
+            s3CircuitBreaker.execute {
+                s3Client.headObject { request ->
+                    request.bucket(s3Properties.bucket).key(key)
+                }
             }
+        } catch (exception: CallNotPermittedException) {
+            log.warn("S3 circuit breaker is open while checking rolling paper attachment. key={}", key)
+            throw BusinessException(FundingErrorCode.ROLLING_PAPER_ATTACHMENT_CHECK_UNAVAILABLE)
         } catch (exception: S3Exception) {
             if (exception.statusCode() == NOT_FOUND_STATUS) {
                 throw BusinessException(FundingErrorCode.ROLLING_PAPER_ATTACHMENT_NOT_UPLOADED)
@@ -141,14 +149,19 @@ class RollingPaperAttachmentService(
 
     private fun getObjectBytes(key: String): ByteArray =
         try {
-            s3Client.getObject(
-                GetObjectRequest.builder()
-                    .bucket(s3Properties.bucket)
-                    .key(key)
-                    .range("bytes=0-$FILE_SIGNATURE_MAX_LENGTH")
-                    .build(),
-                ResponseTransformer.toBytes(),
-            ).asByteArray()
+            s3CircuitBreaker.execute {
+                s3Client.getObject(
+                    GetObjectRequest.builder()
+                        .bucket(s3Properties.bucket)
+                        .key(key)
+                        .range("bytes=0-$FILE_SIGNATURE_MAX_LENGTH")
+                        .build(),
+                    ResponseTransformer.toBytes(),
+                ).asByteArray()
+            }
+        } catch (exception: CallNotPermittedException) {
+            log.warn("S3 circuit breaker is open while checking rolling paper attachment. key={}", key)
+            throw BusinessException(FundingErrorCode.ROLLING_PAPER_ATTACHMENT_CHECK_UNAVAILABLE)
         } catch (exception: S3Exception) {
             if (exception.statusCode() == NOT_FOUND_STATUS) {
                 throw BusinessException(FundingErrorCode.ROLLING_PAPER_ATTACHMENT_NOT_UPLOADED)

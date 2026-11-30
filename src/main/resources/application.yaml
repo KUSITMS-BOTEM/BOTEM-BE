@@ -53,6 +53,49 @@ management:
       slo:
         http.server.requests: 100ms,300ms,500ms,1s,3s
 
+# 동기식 외부 호출은 기존 연결·읽기 타임아웃을 유지한다. 회로가 열리면 해당 호출을 즉시 거부해
+# 장애 중인 카카오·S3가 요청 스레드를 계속 점유하지 않도록 한다. Prometheus에 상태·호출 결과 지표가 노출된다.
+resilience4j:
+  circuitbreaker:
+    instances:
+      kakao:
+        record-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-rate-threshold: 50
+        slow-call-duration-threshold: 3s
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+      kakaoFriends:
+        record-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-rate-threshold: 50
+        slow-call-duration-threshold: 3s
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+      s3:
+        record-failure-predicate: com.botem.global.resilience.S3CircuitBreakerFailurePredicate
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-rate-threshold: 50
+        slow-call-duration-threshold: 2s
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+
 # 로컬·테스트용 기본값. 운영은 application-prod.yaml에서 환경변수로만 받음
 wish-profile:
   base-url: ${WISH_PROFILE_BASE_URL:https://botem.me}

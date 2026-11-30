@@ -3,6 +3,7 @@ package com.botem.domain.auth.client
 import com.botem.global.exception.AuthErrorCode
 import com.botem.global.exception.BusinessException
 import com.botem.global.property.KakaoProperties
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
@@ -23,6 +24,7 @@ import kotlin.test.assertFailsWith
 class KakaoOAuthClientTest {
 
     private val restClientBuilder = RestClient.builder()
+    private val circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults()
 
     // 클라이언트가 builder로 RestClient를 만들기 전에 가짜 서버를 연결해야 카카오 호출을 가로챈다
     private val kakaoServer = MockRestServiceServer.bindTo(restClientBuilder).build()
@@ -35,6 +37,7 @@ class KakaoOAuthClientTest {
             allowedRedirectUris = emptyList(),
         ),
         restClientBuilder,
+        circuitBreakerRegistry,
     )
 
     @Test
@@ -131,6 +134,30 @@ class KakaoOAuthClientTest {
             .andRespond(withSuccess("""{ "id": 12345, "kakao_account": {} }""", MediaType.APPLICATION_JSON))
         // 친구 목록 제공에 동의하지 않은 사용자 등
         kakaoServer.expect(requestTo(friendsUri(offset = 0))).andRespond(withStatus(HttpStatus.FORBIDDEN))
+
+        val profile = client.login("auth-code", null)
+
+        kakaoServer.verify()
+        assertEquals(12345L, profile.userInfo.id)
+        assertEquals(emptyList(), profile.friendKakaoIds)
+    }
+
+    @Test
+    fun `카카오 회로가 열려 있으면 외부 호출 없이 일시 장애로 응답한다`() {
+        circuitBreakerRegistry.circuitBreaker("kakao").transitionToOpenState()
+
+        val exception = assertFailsWith<BusinessException> { client.login("auth-code", null) }
+
+        assertEquals(AuthErrorCode.KAKAO_UNAVAILABLE, exception.errorCode)
+    }
+
+    @Test
+    fun `친구 조회 회로가 열려도 필수 로그인은 친구 없이 계속한다`() {
+        circuitBreakerRegistry.circuitBreaker("kakaoFriends").transitionToOpenState()
+        kakaoServer.expect(requestTo(TOKEN_URI))
+            .andRespond(withSuccess("""{ "access_token": "kakao-token" }""", MediaType.APPLICATION_JSON))
+        kakaoServer.expect(requestTo(USER_INFO_URI))
+            .andRespond(withSuccess("""{ "id": 12345, "kakao_account": {} }""", MediaType.APPLICATION_JSON))
 
         val profile = client.login("auth-code", null)
 

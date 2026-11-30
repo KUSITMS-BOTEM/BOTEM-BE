@@ -8,6 +8,8 @@ import com.botem.domain.funding.repository.GiftVerificationRepository
 import com.botem.global.exception.BusinessException
 import com.botem.global.exception.CommonErrorCode
 import com.botem.global.property.S3Properties
+import com.botem.global.resilience.S3CircuitBreaker
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -27,6 +29,7 @@ class GiftVerificationImageService(
     private val s3Presigner: S3Presigner,
     private val s3Client: S3Client,
     private val s3Properties: S3Properties,
+    private val s3CircuitBreaker: S3CircuitBreaker,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -92,9 +95,14 @@ class GiftVerificationImageService(
         val key = imageUrl.removePrefix("${s3Properties.publicBaseUrl}/")
 
         try {
-            s3Client.headObject { request ->
-                request.bucket(s3Properties.bucket).key(key)
+            s3CircuitBreaker.execute {
+                s3Client.headObject { request ->
+                    request.bucket(s3Properties.bucket).key(key)
+                }
             }
+        } catch (exception: CallNotPermittedException) {
+            log.warn("S3 circuit breaker is open while checking gift verification image. key={}", key)
+            throw BusinessException(FundingErrorCode.GIFT_VERIFICATION_IMAGE_CHECK_UNAVAILABLE)
         } catch (exception: S3Exception) {
             if (exception.statusCode() == NOT_FOUND_STATUS) {
                 throw BusinessException(FundingErrorCode.GIFT_VERIFICATION_IMAGE_NOT_UPLOADED)

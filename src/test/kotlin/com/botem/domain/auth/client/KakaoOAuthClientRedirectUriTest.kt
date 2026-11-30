@@ -3,6 +3,7 @@ package com.botem.domain.auth.client
 import com.botem.global.exception.AuthErrorCode
 import com.botem.global.exception.BusinessException
 import com.botem.global.property.KakaoProperties
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -18,6 +19,7 @@ class KakaoOAuthClientRedirectUriTest {
             allowedRedirectUris = listOf("https://botem.me/auth/callback"),
         ),
         RestClient.builder(),
+        CircuitBreakerRegistry.ofDefaults(),
     )
 
     @Test
