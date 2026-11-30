@@ -39,44 +39,81 @@ class HomeFundingServiceTest {
     )
 
     @Test
-    fun `마감 카드를 먼저 반환하고 진행 중 카드는 임박 순으로 정렬한다`() {
-        val closed = funding(
+    fun `할 일이 남은 마감 카드, 인증 전, 기간 만료, 진행 중 순서로 정렬한다`() {
+        val closedWithParticipant = funding(
             id = 1L,
             type = FundingType.BIRTHDAY,
             status = FundingStatus.CLOSED,
             deadline = LocalDateTime.of(2026, 11, 7, 23, 59),
         )
-        val birthday = funding(
+        val surprisePreparing = funding(
             id = 2L,
-            type = FundingType.BIRTHDAY,
-            deadline = LocalDateTime.of(2026, 11, 11, 23, 59),
+            type = FundingType.SURPRISE,
+            status = FundingStatus.CLOSED,
+            deadline = LocalDateTime.of(2026, 11, 7, 23, 59),
+            revealAt = LocalDateTime.of(2026, 11, 10, 0, 0),
         )
-        val surprise = funding(
+        val closedWithPendingOnly = funding(
             id = 3L,
+            type = FundingType.BIRTHDAY,
+            deadline = LocalDateTime.of(2026, 11, 5, 23, 59),
+        )
+        val openedUnverified = funding(
+            id = 4L,
+            type = FundingType.BIRTHDAY,
+            status = FundingStatus.GIFT_PREPARING,
+            deadline = LocalDateTime.of(2026, 11, 1, 23, 59),
+        ).also { setField(it, "resultOpenedAt", LocalDateTime.of(2026, 11, 2, 9, 0)) }
+        val expired = funding(
+            id = 5L,
+            type = FundingType.BIRTHDAY,
+            status = FundingStatus.CLOSED,
+            deadline = LocalDateTime.of(2026, 10, 30, 23, 59),
+        )
+        val inProgress = funding(id = 6L, type = FundingType.BIRTHDAY, deadline = LocalDateTime.of(2026, 11, 20, 23, 59))
+        val surprisePrepared = funding(
+            id = 7L,
             type = FundingType.SURPRISE,
             status = FundingStatus.WAITING_REVEAL,
-            deadline = LocalDateTime.of(2026, 11, 9, 23, 59),
-            revealAt = LocalDateTime.of(2026, 11, 11, 0, 0),
+            deadline = LocalDateTime.of(2026, 11, 7, 23, 59),
+            revealAt = LocalDateTime.of(2026, 11, 9, 0, 0),
         )
-        given(fundingRepository.findAllByOwnerIdAndStatusIn(USER_ID, CANDIDATE_STATUSES))
-            .willReturn(listOf(birthday, closed, surprise))
-        given(contributionRepository.summarizeByFundingIds(listOf(2L, 1L, 3L)))
-            .willReturn(
-                listOf(
-                    summary(fundingId = 1L, confirmedAmount = 100_000L),
-                    summary(fundingId = 2L, confirmedAmount = 30_000L),
-                    summary(fundingId = 3L, confirmedAmount = 50_000L),
-                ),
-            )
+        // 마감이 더 임박해도 진행 중 카드는 등록순이다
+        val inProgressSooner = funding(id = 8L, type = FundingType.BIRTHDAY, deadline = LocalDateTime.of(2026, 11, 9, 23, 59))
+        // 마감일이 같으면 fundingId 오름차순이다
+        val closedSameDeadline = funding(
+            id = 9L,
+            type = FundingType.BIRTHDAY,
+            status = FundingStatus.CLOSED,
+            deadline = LocalDateTime.of(2026, 11, 7, 23, 59),
+        )
+        val fundings = listOf(
+            inProgressSooner,
+            expired,
+            closedSameDeadline,
+            surprisePrepared,
+            openedUnverified,
+            inProgress,
+            surprisePreparing,
+            closedWithPendingOnly,
+            closedWithParticipant,
+        )
+        given(fundingRepository.findAllByOwnerIdAndStatusIn(USER_ID, CANDIDATE_STATUSES)).willReturn(fundings)
+        given(contributionRepository.summarizeByFundingIds(fundings.map(Funding::id))).willReturn(
+            listOf(
+                summary(fundingId = 1L, confirmedAmount = 30_000L, participantCount = 1L),
+                summary(fundingId = 3L, pendingAmount = 10_000L, pendingCount = 1L),
+                summary(fundingId = 9L, confirmedAmount = 30_000L, participantCount = 1L),
+            ),
+        )
 
         val response = service.getHomeFundings(USER_ID)
 
-        assertEquals(listOf(1L, 3L, 2L), response.fundingCards.map { it.fundingId })
-        assertEquals(HomeFundingCardType.CLOSED_UNOPENED, response.fundingCards[0].cardType)
-        assertEquals(HomeFundingCardType.IN_PROGRESS, response.fundingCards[1].cardType)
-        assertEquals(3L, response.fundingCards[1].remainingDays)
-        assertEquals(3L, response.fundingCards[2].remainingDays)
-        assertEquals(2, response.activeFundingCount)
+        assertEquals(listOf(3L, 1L, 9L, 2L, 4L, 5L, 6L, 7L, 8L), response.fundingCards.map { it.fundingId })
+        assertEquals(HomeFundingCardType.CLOSED_UNOPENED, response.fundingCards.single { it.fundingId == 5L }.cardType)
+        assertEquals(HomeFundingCardType.OPENED_UNVERIFIED, response.fundingCards.single { it.fundingId == 4L }.cardType)
+        assertEquals(1L, response.fundingCards.single { it.fundingId == 8L }.remainingDays)
+        assertEquals(4, response.activeFundingCount)
         assertTrue(response.canOpenFunding)
     }
 

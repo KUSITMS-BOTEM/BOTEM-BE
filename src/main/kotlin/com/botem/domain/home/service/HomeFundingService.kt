@@ -176,18 +176,30 @@ class HomeFundingService(
     ): List<HomeFundingCardResponse> {
         val fundingById = fundings.associateBy(Funding::id)
 
+        // 진행 중 카드는 등록순이라 마감일을 비교하지 않는다
         return cards.sortedWith(
-            compareBy<HomeFundingCardResponse> { it.cardType != HomeFundingCardType.CLOSED_UNOPENED }
+            compareBy<HomeFundingCardResponse> { sortGroupOf(it) }
                 .thenBy { card ->
-                    if (card.cardType == HomeFundingCardType.IN_PROGRESS) {
-                        cardTargetAt(fundingById.getValue(card.fundingId))
+                    if (sortGroupOf(card) == IN_PROGRESS_GROUP) {
+                        null
                     } else {
-                        LocalDateTime.MIN
+                        cardTargetAt(fundingById.getValue(card.fundingId))
                     }
                 }
                 .thenBy(HomeFundingCardResponse::fundingId),
         )
     }
+
+    // 할 일이 남은 카드가 먼저 보이도록 묶는다. 서프라이즈는 공개 전까지 IN_PROGRESS라 단계로 구분한다
+    private fun sortGroupOf(card: HomeFundingCardResponse): Int =
+        when {
+            card.cardType == HomeFundingCardType.CLOSED_UNOPENED &&
+                (card.participantCount > 0L || card.pendingContributionCount > 0L) -> 0
+            card.surpriseStage == SurpriseStage.GIFT_PREPARING -> 0
+            card.cardType == HomeFundingCardType.OPENED_UNVERIFIED -> 1
+            card.cardType == HomeFundingCardType.CLOSED_UNOPENED -> 2
+            else -> IN_PROGRESS_GROUP
+        }
 
     private fun cardTargetAt(funding: Funding): LocalDateTime =
         when (funding.type) {
@@ -197,6 +209,7 @@ class HomeFundingService(
 
     companion object {
         private const val MAX_ACTIVE_FUNDING_COUNT = 5
+        private const val IN_PROGRESS_GROUP = 3
         private val HOME_CANDIDATE_STATUSES = setOf(
             FundingStatus.FUNDING,
             FundingStatus.CLOSED,
