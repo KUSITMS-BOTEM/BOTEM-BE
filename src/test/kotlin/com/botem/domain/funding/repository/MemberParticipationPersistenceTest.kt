@@ -6,6 +6,7 @@ import com.botem.domain.funding.entity.ContributionStatus
 import com.botem.domain.funding.entity.Funding
 import com.botem.domain.funding.entity.FundingPayoutAccountSnapshot
 import com.botem.domain.funding.entity.FundingProductSnapshot
+import com.botem.domain.funding.service.FundingContributionReadService
 import com.botem.domain.user.entity.User
 import com.botem.domain.user.repository.UserRepository
 import com.botem.global.config.JpaAuditingConfig
@@ -15,13 +16,14 @@ import kotlin.test.assertFalse
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
+import org.hibernate.SessionFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
 import org.springframework.context.annotation.Import
 
 // 회원 1인 1회 검사가 취소한 보탬과 연장 전 보탬을 빼고 세는지 실제 DB로 확인한다
-@DataJpaTest
-@Import(JpaAuditingConfig::class)
+@DataJpaTest(properties = ["spring.jpa.properties.hibernate.generate_statistics=true"])
+@Import(JpaAuditingConfig::class, FundingContributionReadService::class)
 class MemberParticipationPersistenceTest {
 
     @Autowired
@@ -32,6 +34,12 @@ class MemberParticipationPersistenceTest {
 
     @Autowired
     private lateinit var userRepository: UserRepository
+
+    @Autowired
+    private lateinit var fundingContributionReadService: FundingContributionReadService
+
+    @Autowired
+    private lateinit var sessionFactory: SessionFactory
 
     @Test
     fun `취소하지 않은 회원 보탬만 참여로 세고, 연장 시각 이후 보탬만 따로 셀 수 있다`() {
@@ -88,8 +96,23 @@ class MemberParticipationPersistenceTest {
 
         assertEquals(listOf(first.id, guest.id), projections.map { it.contributionId })
         assertEquals(listOf(ContributionStatus.MESSAGE_ONLY.name, ContributionStatus.MESSAGE_ONLY.name), projections.map { it.status })
-        assertEquals("https://image.example.com/profile.jpg", projections.first().profileImageUrl)
-        assertEquals(null, projections.last().profileImageUrl)
+    }
+
+    @Test
+    fun `Read Model은 프로필을 포함한 Projection 한 번의 조회로 조립한다`() {
+        val funding = saveFunding()
+        val member = userRepository.saveAndFlush(User(kakaoId = 101L, nickname = "도윤", profileImageUrl = "https://image.example.com/profile.jpg"))
+        contributionRepository.saveAndFlush(contribution(funding.id, member.id, ContributionStatus.MESSAGE_ONLY))
+
+        val statistics = sessionFactory.statistics
+        statistics.isStatisticsEnabled = true
+        statistics.clear()
+
+        val readModel = fundingContributionReadService.readActiveContributions(funding.id)
+
+        assertEquals(2L, statistics.prepareStatementCount)
+        assertEquals(1, readModel.contributions.size)
+        assertEquals("https://image.example.com/profile.jpg", readModel.contributions.single().profileImageUrl)
     }
 
     private fun setCreatedAt(contribution: Contribution, createdAt: LocalDateTime) {

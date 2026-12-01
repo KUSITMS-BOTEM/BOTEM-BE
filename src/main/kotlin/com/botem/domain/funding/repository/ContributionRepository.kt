@@ -24,7 +24,7 @@ interface ContributionRepository : JpaRepository<Contribution, Long> {
     ): List<Contribution>
 
     // 상세·관리·결과·감사카드 대상 목록이 공통으로 쓰는 읽기 전용 행이다.
-    // 참여자 프로필을 함께 가져와 Contribution 엔티티 및 별도 User 조회를 피한다.
+    // 참여자 프로필은 별도 Projection 일괄 조회로 조립해, 정렬 인덱스를 타는 보탬 조회와 분리한다.
     @Query(
         value = """
             SELECT
@@ -33,11 +33,8 @@ interface ContributionRepository : JpaRepository<Contribution, Long> {
                 contribution.participant_name AS participantName,
                 contribution.amount AS amount,
                 contribution.status AS status,
-                contribution.created_at AS createdAt,
-                participant.profile_image_url AS profileImageUrl
+                contribution.created_at AS createdAt
             FROM contributions contribution
-            LEFT JOIN users participant
-                ON participant.id = contribution.participant_user_id
             WHERE contribution.funding_id = :fundingId
               AND contribution.status <> 'CANCELLED'
             ORDER BY contribution.created_at ASC, contribution.id ASC

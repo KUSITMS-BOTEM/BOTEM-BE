@@ -3,6 +3,7 @@ package com.botem.domain.funding.service
 import com.botem.domain.funding.entity.ContributionStatus
 import com.botem.domain.funding.repository.ContributionRepository
 import com.botem.domain.funding.repository.projection.FundingContributionReadProjection
+import com.botem.domain.user.repository.UserRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -11,12 +12,24 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class FundingContributionReadService(
     private val contributionRepository: ContributionRepository,
+    private val userRepository: UserRepository,
 ) {
 
     @Transactional(readOnly = true)
     fun readActiveContributions(fundingId: Long): FundingContributionReadModel {
-        val contributions = contributionRepository.findActiveReadProjectionsByFundingId(fundingId)
-            .map(FundingContributionReadRow::from)
+        val projections = contributionRepository.findActiveReadProjectionsByFundingId(fundingId)
+        if (projections.isEmpty()) {
+            return FundingContributionReadModel(emptyList())
+        }
+        val profileImageUrlsByUserId = userRepository.findProfileImageProjectionsByIdIn(
+            projections.mapNotNull(FundingContributionReadProjection::participantUserId).toSet(),
+        ).associate { it.userId to it.profileImageUrl }
+        val contributions = projections.map { projection ->
+            FundingContributionReadRow.from(
+                projection,
+                projection.participantUserId?.let(profileImageUrlsByUserId::get),
+            )
+        }
         return FundingContributionReadModel(contributions)
     }
 }
@@ -67,7 +80,10 @@ data class FundingContributionReadRow(
     val profileImageUrl: String?,
 ) {
     companion object {
-        fun from(projection: FundingContributionReadProjection): FundingContributionReadRow =
+        fun from(
+            projection: FundingContributionReadProjection,
+            profileImageUrl: String?,
+        ): FundingContributionReadRow =
             FundingContributionReadRow(
                 contributionId = projection.contributionId,
                 participantUserId = projection.participantUserId,
@@ -75,7 +91,7 @@ data class FundingContributionReadRow(
                 amount = projection.amount,
                 status = ContributionStatus.valueOf(projection.status),
                 createdAt = projection.createdAt,
-                profileImageUrl = projection.profileImageUrl,
+                profileImageUrl = profileImageUrl,
             )
     }
 }

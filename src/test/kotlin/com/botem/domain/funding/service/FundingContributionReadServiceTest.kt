@@ -3,6 +3,8 @@ package com.botem.domain.funding.service
 import com.botem.domain.funding.entity.ContributionStatus
 import com.botem.domain.funding.repository.ContributionRepository
 import com.botem.domain.funding.repository.projection.FundingContributionReadProjection
+import com.botem.domain.user.repository.UserProfileImageProjection
+import com.botem.domain.user.repository.UserRepository
 import java.time.LocalDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -14,15 +16,19 @@ import org.mockito.Mockito.verify
 class FundingContributionReadServiceTest {
 
     private val contributionRepository = mock(ContributionRepository::class.java)
-    private val service = FundingContributionReadService(contributionRepository)
+    private val userRepository = mock(UserRepository::class.java)
+    private val service = FundingContributionReadService(contributionRepository, userRepository)
 
     @Test
     fun `활성 보탬과 참여자 프로필을 Projection으로 일괄 조회한다`() {
         given(contributionRepository.findActiveReadProjectionsByFundingId(FUNDING_ID)).willReturn(
             listOf(
-                projection(id = 1L, participantUserId = MEMBER_ID, profileImageUrl = PROFILE_IMAGE_URL),
+                projection(id = 1L, participantUserId = MEMBER_ID),
                 projection(id = 2L, participantUserId = null),
             ),
+        )
+        given(userRepository.findProfileImageProjectionsByIdIn(setOf(MEMBER_ID))).willReturn(
+            listOf(TestUserProfileProjection(MEMBER_ID, PROFILE_IMAGE_URL)),
         )
 
         val readModel = service.readActiveContributions(FUNDING_ID)
@@ -31,6 +37,7 @@ class FundingContributionReadServiceTest {
         assertEquals(PROFILE_IMAGE_URL, readModel.profileImageUrlOf(readModel.contributions.first()))
         assertNull(readModel.profileImageUrlOf(readModel.contributions.last()))
         verify(contributionRepository).findActiveReadProjectionsByFundingId(FUNDING_ID)
+        verify(userRepository).findProfileImageProjectionsByIdIn(setOf(MEMBER_ID))
     }
 
     @Test
@@ -60,17 +67,8 @@ class FundingContributionReadServiceTest {
         participantUserId: Long?,
         amount: Long = 10_000L,
         status: ContributionStatus = ContributionStatus.AWAITING_TRANSFER,
-        profileImageUrl: String? = null,
     ): FundingContributionReadProjection =
-        mock(FundingContributionReadProjection::class.java).also {
-            given(it.contributionId).willReturn(id)
-            given(it.participantUserId).willReturn(participantUserId)
-            given(it.participantName).willReturn("친구$id")
-            given(it.amount).willReturn(amount)
-            given(it.status).willReturn(status.name)
-            given(it.createdAt).willReturn(NOW)
-            given(it.profileImageUrl).willReturn(profileImageUrl)
-        }
+        TestProjection(id, participantUserId, "친구$id", amount, status.name, NOW)
 
     private fun row(
         id: Long,
@@ -79,6 +77,20 @@ class FundingContributionReadServiceTest {
         status: ContributionStatus = ContributionStatus.AWAITING_TRANSFER,
     ): FundingContributionReadRow =
         FundingContributionReadRow(id, participantUserId, "친구$id", amount, status, NOW, null)
+
+    private data class TestProjection(
+        override val contributionId: Long,
+        override val participantUserId: Long?,
+        override val participantName: String,
+        override val amount: Long,
+        override val status: String,
+        override val createdAt: LocalDateTime,
+    ) : FundingContributionReadProjection
+
+    private data class TestUserProfileProjection(
+        override val userId: Long,
+        override val profileImageUrl: String?,
+    ) : UserProfileImageProjection
 
     companion object {
         private const val FUNDING_ID = 1L

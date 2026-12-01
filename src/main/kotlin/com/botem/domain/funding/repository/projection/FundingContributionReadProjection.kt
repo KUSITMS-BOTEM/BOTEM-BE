@@ -11,5 +11,4 @@ interface FundingContributionReadProjection {
     val amount: Long
     val status: String
     val createdAt: LocalDateTime
-    val profileImageUrl: String?
 }
