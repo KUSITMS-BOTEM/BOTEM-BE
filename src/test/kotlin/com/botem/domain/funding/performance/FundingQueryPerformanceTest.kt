@@ -1,0 +1,152 @@
+package com.botem.domain.funding.performance
+
+import com.botem.domain.account.entity.Bank
+import com.botem.domain.funding.entity.Funding
+import com.botem.domain.funding.entity.FundingPayoutAccountSnapshot
+import com.botem.domain.funding.entity.FundingProductSnapshot
+import com.botem.domain.funding.repository.FundingRepository
+import com.botem.domain.user.entity.User
+import com.botem.domain.user.repository.UserRepository
+import com.botem.global.config.JpaAuditingConfig
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.context.annotation.Import
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.test.context.TestPropertySource
+import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.mysql.MySQLContainer
+import java.time.LocalDateTime
+import kotlin.math.ceil
+import kotlin.math.roundToLong
+import kotlin.system.measureNanoTime
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+// 동일한 MySQL·데이터셋에서 인덱스 적용 전후를 비교하기 위한 수동 성능 측정이다.
+// 실행: ./gradlew performanceTest --tests 'com.botem.domain.funding.performance.FundingQueryPerformanceTest'
+@Tag("performance")
+@DataJpaTest
+@Import(JpaAuditingConfig::class)
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Testcontainers(disabledWithoutDocker = true)
+@TestPropertySource(
+    properties = [
+        "spring.flyway.enabled=true",
+        "spring.jpa.hibernate.ddl-auto=validate",
+        "spring.datasource.driver-class-name=",
+    ],
+)
+class FundingQueryPerformanceTest {
+
+    @Autowired
+    private lateinit var jdbcTemplate: JdbcTemplate
+
+    @Autowired
+    private lateinit var userRepository: UserRepository
+
+    @Autowired
+    private lateinit var fundingRepository: FundingRepository
+
+    @Test
+    fun `펀딩별 보탬 목록 조회의 실행 계획과 기준 응답 시간을 기록한다`() {
+        val owner = userRepository.saveAndFlush(User(kakaoId = 1L, nickname = "지유", profileImageUrl = null))
+        val funding = fundingRepository.saveAndFlush(funding(owner.id))
+        insertContributions(funding.id)
+
+        val plan = jdbcTemplate.queryForObject(
+            "EXPLAIN FORMAT=JSON $CONTRIBUTION_LIST_QUERY",
+            String::class.java,
+            funding.id,
+        ).orEmpty()
+        val measurement = measureContributionList(funding.id)
+
+        println(
+            """
+            PERFORMANCE_RESULT query=contribution-list rows=$CONTRIBUTION_COUNT
+            averageMs=${measurement.averageMillis} p95Ms=${measurement.p95Millis}
+            filesort=${plan.contains("filesort", ignoreCase = true)}
+            plan=$plan
+            """.trimIndent(),
+        )
+        assertTrue(plan.contains("contributions"))
+    }
+
+    private fun insertContributions(fundingId: Long) {
+        val now = LocalDateTime.of(2026, 12, 1, 12, 0)
+        val batchArguments = (0 until CONTRIBUTION_COUNT).map { index ->
+            arrayOf(
+                fundingId,
+                "친구$index",
+                now.plusSeconds(index.toLong()),
+                now.plusSeconds(index.toLong()),
+            )
+        }
+
+        jdbcTemplate.batchUpdate(
+            """
+            INSERT INTO contributions (
+                funding_id, participant_name, amount, status, created_at, updated_at
+            ) VALUES (?, ?, 10000, 'AWAITING_TRANSFER', ?, ?)
+            """.trimIndent(),
+            batchArguments,
+        )
+    }
+
+    private fun measureContributionList(fundingId: Long): Measurement {
+        repeat(WARM_UP_COUNT) { queryContributionIds(fundingId) }
+        val samples = List(MEASUREMENT_COUNT) {
+            val elapsedNanos = measureNanoTime {
+                assertEquals(CONTRIBUTION_COUNT, queryContributionIds(fundingId).size)
+            }
+            elapsedNanos / NANOS_PER_MILLISECOND.toDouble()
+        }.sorted()
+
+        return Measurement(
+            averageMillis = samples.average().roundToLong(),
+            p95Millis = samples[ceil(samples.size * 0.95).toInt() - 1].roundToLong(),
+        )
+    }
+
+    private fun queryContributionIds(fundingId: Long): List<Long> =
+        jdbcTemplate.query(CONTRIBUTION_LIST_QUERY, { row, _ -> row.getLong("id") }, fundingId)
+
+    private fun funding(ownerId: Long): Funding =
+        Funding.createBirthday(
+            ownerId = ownerId,
+            targetAmount = 100_000L,
+            deadline = LocalDateTime.of(2026, 12, 31, 23, 59),
+            story = "성능 측정용 펀딩",
+            promise = null,
+            product = FundingProductSnapshot(null, "무선 헤드폰", "https://image.example.com/p.jpg", 100_000L, "https://shop.example.com/p"),
+            payoutAccount = FundingPayoutAccountSnapshot(null, Bank.KAKAO_BANK, "encrypted-account-number", "지유"),
+            now = LocalDateTime.of(2026, 12, 1, 12, 0),
+        )
+
+    private data class Measurement(
+        val averageMillis: Long,
+        val p95Millis: Long,
+    )
+
+    companion object {
+        private const val CONTRIBUTION_COUNT = 10_000
+        private const val WARM_UP_COUNT = 3
+        private const val MEASUREMENT_COUNT = 10
+        private const val NANOS_PER_MILLISECOND = 1_000_000L
+        private const val CONTRIBUTION_LIST_QUERY = """
+            SELECT id
+            FROM contributions
+            WHERE funding_id = ?
+            ORDER BY created_at ASC, id ASC
+        """
+
+        @Container
+        @ServiceConnection
+        @JvmStatic
+        val mysql: MySQLContainer = MySQLContainer("mysql:8.4")
+    }
+}

@@ -79,7 +79,7 @@ tasks.withType<Test> {
 // CI는 마이그레이션·엔티티·빌드 설정이 바뀐 PR에서만 migrationTest를 돌린다
 tasks.test {
 	useJUnitPlatform {
-		excludeTags("migration", "erd", "redis")
+		excludeTags("migration", "erd", "performance", "redis")
 	}
 }
 
@@ -104,6 +104,17 @@ val migrationTest by tasks.registering(Test::class) {
 	}
 }
 
+// 실행 계획·응답 시간 비교는 Docker MySQL에서 수동으로 실행한다. 수치 자체를 CI 성공 기준으로 삼으면 실행기 상태에 따라 흔들릴 수 있다.
+val performanceTest by tasks.registering(Test::class) {
+	description = "Docker의 MySQL로 펀딩 핵심 조회의 실행 계획과 응답 시간을 측정합니다."
+	group = "verification"
+	testClassesDirs = sourceSets.test.get().output.classesDirs
+	classpath = sourceSets.test.get().runtimeClasspath
+	useJUnitPlatform {
+		includeTags("performance")
+	}
+}
+
 // README의 ERD를 실제 MySQL 스키마로 다시 쓴다. 파일을 고치는 작업이라 결과를 캐시하지 않는다
 val generateErd by tasks.registering(Test::class) {
 	description = "Docker의 MySQL에 마이그레이션을 적용한 스키마로 README의 ERD를 갱신합니다."
@@ -123,8 +134,8 @@ tasks.jar {
 kover {
 	currentProject {
 		instrumentation {
-			// 커버리지 리포트가 Docker가 필요한 migrationTest를 끌어오지 않도록 제외한다
-			disabledForTestTasks.addAll("migrationTest", "generateErd")
+			// 커버리지 리포트가 Docker가 필요한 별도 검증 작업을 끌어오지 않도록 제외한다
+			disabledForTestTasks.addAll("migrationTest", "generateErd", "performanceTest")
 		}
 	}
 	reports {
