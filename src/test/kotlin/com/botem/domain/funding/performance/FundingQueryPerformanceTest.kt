@@ -53,32 +53,34 @@ class FundingQueryPerformanceTest {
     private lateinit var fundingRepository: FundingRepository
 
     @Test
-    fun `펀딩별 보탬 목록 조회의 실행 계획과 기준 응답 시간을 기록한다`() {
+    fun `펀딩별 보탬 목록 조회의 데이터 규모별 실행 계획과 기준 응답 시간을 기록한다`() {
         val owner = userRepository.saveAndFlush(User(kakaoId = 1L, nickname = "지유", profileImageUrl = null))
-        val funding = fundingRepository.saveAndFlush(funding(owner.id))
-        insertContributions(funding.id)
+        CONTRIBUTION_COUNTS.forEach { contributionCount ->
+            val funding = fundingRepository.saveAndFlush(funding(owner.id))
+            insertContributions(funding.id, contributionCount)
 
-        val plan = jdbcTemplate.queryForObject(
-            "EXPLAIN FORMAT=JSON $CONTRIBUTION_LIST_QUERY",
-            String::class.java,
-            funding.id,
-        ).orEmpty()
-        val measurement = measureContributionList(funding.id)
+            val plan = jdbcTemplate.queryForObject(
+                "EXPLAIN FORMAT=JSON $CONTRIBUTION_LIST_QUERY",
+                String::class.java,
+                funding.id,
+            ).orEmpty()
+            val measurement = measureContributionList(funding.id, contributionCount)
 
-        println(
-            """
-            PERFORMANCE_RESULT query=contribution-list rows=$CONTRIBUTION_COUNT
-            averageMs=${measurement.averageMillis} p95Ms=${measurement.p95Millis}
-            filesort=${plan.contains("filesort", ignoreCase = true)}
-            plan=$plan
-            """.trimIndent(),
-        )
-        assertTrue(plan.contains("contributions"))
+            println(
+                """
+                PERFORMANCE_RESULT query=contribution-list rows=$contributionCount
+                averageMs=${measurement.averageMillis} p95Ms=${measurement.p95Millis}
+                filesort=${plan.contains("filesort", ignoreCase = true)}
+                plan=$plan
+                """.trimIndent(),
+            )
+            assertTrue(plan.contains("contributions"))
+        }
     }
 
-    private fun insertContributions(fundingId: Long) {
+    private fun insertContributions(fundingId: Long, contributionCount: Int) {
         val now = LocalDateTime.of(2026, 12, 1, 12, 0)
-        val batchArguments = (0 until CONTRIBUTION_COUNT).map { index ->
+        val batchArguments = (0 until contributionCount).map { index ->
             arrayOf(
                 fundingId,
                 "친구$index",
@@ -97,11 +99,11 @@ class FundingQueryPerformanceTest {
         )
     }
 
-    private fun measureContributionList(fundingId: Long): Measurement {
+    private fun measureContributionList(fundingId: Long, expectedContributionCount: Int): Measurement {
         repeat(WARM_UP_COUNT) { queryContributionIds(fundingId) }
         val samples = List(MEASUREMENT_COUNT) {
             val elapsedNanos = measureNanoTime {
-                assertEquals(CONTRIBUTION_COUNT, queryContributionIds(fundingId).size)
+                assertEquals(expectedContributionCount, queryContributionIds(fundingId).size)
             }
             elapsedNanos / NANOS_PER_MILLISECOND.toDouble()
         }.sorted()
@@ -133,7 +135,7 @@ class FundingQueryPerformanceTest {
     )
 
     companion object {
-        private const val CONTRIBUTION_COUNT = 10_000
+        private val CONTRIBUTION_COUNTS = listOf(100, 1_000, 10_000)
         private const val WARM_UP_COUNT = 3
         private const val MEASUREMENT_COUNT = 10
         private const val NANOS_PER_MILLISECOND = 1_000_000L
