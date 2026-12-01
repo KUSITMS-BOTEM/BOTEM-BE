@@ -25,9 +25,11 @@ import kotlin.math.ceil
 import kotlin.math.roundToLong
 import kotlin.system.measureNanoTime
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 // 동일한 MySQL·데이터셋에서 인덱스 적용 전후를 비교하기 위한 수동 성능 측정이다.
+// 대상 펀딩만 있는 테이블은 MySQL이 전체 스캔을 더 싸다고 판단하므로, 다른 펀딩의 보탬도 함께 적재한다.
 // 실행: ./gradlew performanceTest --tests 'com.botem.domain.funding.performance.FundingQueryPerformanceTest'
 @Tag("performance")
 @DataJpaTest
@@ -53,28 +55,39 @@ class FundingQueryPerformanceTest {
     private lateinit var fundingRepository: FundingRepository
 
     @Test
-    fun `펀딩별 보탬 목록 조회의 데이터 규모별 실행 계획과 기준 응답 시간을 기록한다`() {
+    fun `펀딩별 활성 보탬 목록 조회는 데이터 규모와 관계없이 Filesort 없이 정렬한다`() {
         val owner = userRepository.saveAndFlush(User(kakaoId = 1L, nickname = "지유", profileImageUrl = null))
+        val backgroundFunding = fundingRepository.saveAndFlush(funding(owner.id))
+        insertContributions(backgroundFunding.id, BACKGROUND_CONTRIBUTION_COUNT)
+
         CONTRIBUTION_COUNTS.forEach { contributionCount ->
             val funding = fundingRepository.saveAndFlush(funding(owner.id))
             insertContributions(funding.id, contributionCount)
 
-            val plan = jdbcTemplate.queryForObject(
-                "EXPLAIN FORMAT=JSON $CONTRIBUTION_LIST_QUERY",
-                String::class.java,
-                funding.id,
-            ).orEmpty()
-            val measurement = measureContributionList(funding.id, contributionCount)
+            val baselinePlan = explain(BASELINE_CONTRIBUTION_LIST_QUERY, funding.id)
+            val optimizedPlan = explain(CONTRIBUTION_LIST_QUERY, funding.id)
+            val baselineMeasurement = measureContributionList(BASELINE_CONTRIBUTION_LIST_QUERY, funding.id, contributionCount)
+            val optimizedMeasurement = measureContributionList(CONTRIBUTION_LIST_QUERY, funding.id, contributionCount)
+            val baselineFilesort = hasFilesort(baselinePlan)
+            val optimizedFilesort = hasFilesort(optimizedPlan)
 
             println(
                 """
-                PERFORMANCE_RESULT query=contribution-list rows=$contributionCount
-                averageMs=${measurement.averageMillis} p95Ms=${measurement.p95Millis}
-                filesort=${plan.contains("filesort", ignoreCase = true)}
-                plan=$plan
+                PERFORMANCE_RESULT query=contribution-list scenario=before rows=$contributionCount
+                backgroundRows=$BACKGROUND_CONTRIBUTION_COUNT
+                averageMs=${baselineMeasurement.averageMillis} p95Ms=${baselineMeasurement.p95Millis}
+                filesort=$baselineFilesort
+                plan=$baselinePlan
+                PERFORMANCE_RESULT query=contribution-list scenario=after rows=$contributionCount
+                backgroundRows=$BACKGROUND_CONTRIBUTION_COUNT
+                averageMs=${optimizedMeasurement.averageMillis} p95Ms=${optimizedMeasurement.p95Millis}
+                filesort=$optimizedFilesort
+                plan=$optimizedPlan
                 """.trimIndent(),
             )
-            assertTrue(plan.contains("contributions"))
+            assertTrue(optimizedPlan.contains("contributions"))
+            assertTrue(baselineFilesort, "정렬 인덱스를 무시한 기준선에는 Filesort가 발생해야 합니다")
+            assertFalse(optimizedFilesort, "펀딩별 보탬 정렬에 Filesort가 발생하면 안 됩니다")
         }
     }
 
@@ -99,11 +112,18 @@ class FundingQueryPerformanceTest {
         )
     }
 
-    private fun measureContributionList(fundingId: Long, expectedContributionCount: Int): Measurement {
-        repeat(WARM_UP_COUNT) { queryContributionIds(fundingId) }
+    private fun explain(query: String, fundingId: Long): String =
+        jdbcTemplate.queryForObject("EXPLAIN FORMAT=JSON $query", String::class.java, fundingId).orEmpty()
+
+    private fun measureContributionList(
+        query: String,
+        fundingId: Long,
+        expectedContributionCount: Int,
+    ): Measurement {
+        repeat(WARM_UP_COUNT) { queryContributionIds(query, fundingId) }
         val samples = List(MEASUREMENT_COUNT) {
             val elapsedNanos = measureNanoTime {
-                assertEquals(expectedContributionCount, queryContributionIds(fundingId).size)
+                assertEquals(expectedContributionCount, queryContributionIds(query, fundingId).size)
             }
             elapsedNanos / NANOS_PER_MILLISECOND.toDouble()
         }.sorted()
@@ -114,8 +134,10 @@ class FundingQueryPerformanceTest {
         )
     }
 
-    private fun queryContributionIds(fundingId: Long): List<Long> =
-        jdbcTemplate.query(CONTRIBUTION_LIST_QUERY, { row, _ -> row.getLong("id") }, fundingId)
+    private fun queryContributionIds(query: String, fundingId: Long): List<Long> =
+        jdbcTemplate.query(query, { row, _ -> row.getLong("id") }, fundingId)
+
+    private fun hasFilesort(plan: String): Boolean = USING_FILESORT_TRUE.containsMatchIn(plan)
 
     private fun funding(ownerId: Long): Funding =
         Funding.createBirthday(
@@ -136,13 +158,23 @@ class FundingQueryPerformanceTest {
 
     companion object {
         private val CONTRIBUTION_COUNTS = listOf(100, 1_000, 10_000)
+        private const val BACKGROUND_CONTRIBUTION_COUNT = 100_000
         private const val WARM_UP_COUNT = 3
         private const val MEASUREMENT_COUNT = 10
         private const val NANOS_PER_MILLISECOND = 1_000_000L
+        private val USING_FILESORT_TRUE = Regex("\"using_filesort\"\\s*:\\s*true")
         private const val CONTRIBUTION_LIST_QUERY = """
             SELECT id
             FROM contributions
             WHERE funding_id = ?
+              AND status <> 'CANCELLED'
+            ORDER BY created_at ASC, id ASC
+        """
+        private const val BASELINE_CONTRIBUTION_LIST_QUERY = """
+            SELECT id
+            FROM contributions IGNORE INDEX (idx_contributions_funding_created_id)
+            WHERE funding_id = ?
+              AND status <> 'CANCELLED'
             ORDER BY created_at ASC, id ASC
         """
 
