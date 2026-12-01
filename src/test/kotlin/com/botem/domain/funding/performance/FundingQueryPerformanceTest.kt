@@ -66,8 +66,7 @@ class FundingQueryPerformanceTest {
 
             val baselinePlan = explain(BASELINE_CONTRIBUTION_LIST_QUERY, funding.id)
             val optimizedPlan = explain(CONTRIBUTION_LIST_QUERY, funding.id)
-            val baselineMeasurement = measureContributionList(BASELINE_CONTRIBUTION_LIST_QUERY, funding.id, contributionCount)
-            val optimizedMeasurement = measureContributionList(CONTRIBUTION_LIST_QUERY, funding.id, contributionCount)
+            val measurements = measureContributionLists(funding.id, contributionCount)
             val baselineFilesort = hasFilesort(baselinePlan)
             val optimizedFilesort = hasFilesort(optimizedPlan)
 
@@ -75,14 +74,18 @@ class FundingQueryPerformanceTest {
                 """
                 PERFORMANCE_RESULT query=contribution-list scenario=before rows=$contributionCount
                 backgroundRows=$BACKGROUND_CONTRIBUTION_COUNT
-                averageMs=${baselineMeasurement.averageMillis} p95Ms=${baselineMeasurement.p95Millis}
+                averageMs=${measurements.baseline.averageMillis} p95Ms=${measurements.baseline.p95Millis}
+                rawSamplesMs=${measurements.baseline.rawSamplesMillis}
                 filesort=$baselineFilesort
                 plan=$baselinePlan
                 PERFORMANCE_RESULT query=contribution-list scenario=after rows=$contributionCount
                 backgroundRows=$BACKGROUND_CONTRIBUTION_COUNT
-                averageMs=${optimizedMeasurement.averageMillis} p95Ms=${optimizedMeasurement.p95Millis}
+                averageMs=${measurements.optimized.averageMillis} p95Ms=${measurements.optimized.p95Millis}
+                rawSamplesMs=${measurements.optimized.rawSamplesMillis}
                 filesort=$optimizedFilesort
                 plan=$optimizedPlan
+                PERFORMANCE_SAMPLE_ORDER rows=$contributionCount
+                ${measurements.sampleOrders.joinToString("\n")}
                 """.trimIndent(),
             )
             assertTrue(optimizedPlan.contains("contributions"))
@@ -115,23 +118,48 @@ class FundingQueryPerformanceTest {
     private fun explain(query: String, fundingId: Long): String =
         jdbcTemplate.queryForObject("EXPLAIN FORMAT=JSON $query", String::class.java, fundingId).orEmpty()
 
-    private fun measureContributionList(
-        query: String,
+    private fun measureContributionLists(
         fundingId: Long,
         expectedContributionCount: Int,
-    ): Measurement {
-        repeat(WARM_UP_COUNT) { queryContributionIds(query, fundingId) }
-        val samples = List(MEASUREMENT_COUNT) {
-            val elapsedNanos = measureNanoTime {
-                assertEquals(expectedContributionCount, queryContributionIds(query, fundingId).size)
-            }
-            elapsedNanos / NANOS_PER_MILLISECOND.toDouble()
-        }.sorted()
+    ): ComparisonMeasurements {
+        listOf(BASELINE_CONTRIBUTION_LIST_QUERY, CONTRIBUTION_LIST_QUERY).forEach { query ->
+            repeat(WARM_UP_COUNT) { queryContributionIds(query, fundingId) }
+        }
 
-        return Measurement(
-            averageMillis = samples.average().roundToLong(),
-            p95Millis = samples[ceil(samples.size * 0.95).toInt() - 1].roundToLong(),
+        val baselineSamples = mutableListOf<Double>()
+        val optimizedSamples = mutableListOf<Double>()
+        val sampleOrders = buildList {
+            repeat(MEASUREMENT_COUNT) { sampleIndex ->
+                val order = if (sampleIndex % 2 == 0) {
+                    listOf("before" to BASELINE_CONTRIBUTION_LIST_QUERY, "after" to CONTRIBUTION_LIST_QUERY)
+                } else {
+                    listOf("after" to CONTRIBUTION_LIST_QUERY, "before" to BASELINE_CONTRIBUTION_LIST_QUERY)
+                }
+                val sampleResults = order.map { (scenario, query) ->
+                    scenario to measureContributionList(query, fundingId, expectedContributionCount)
+                }.toMap()
+                baselineSamples += sampleResults.getValue("before")
+                optimizedSamples += sampleResults.getValue("after")
+                add(
+                    "sample=$sampleIndex order=${order.joinToString("->") { it.first }} " +
+                        "beforeMs=${sampleResults.getValue("before").roundToLong()} " +
+                        "afterMs=${sampleResults.getValue("after").roundToLong()}",
+                )
+            }
+        }
+
+        return ComparisonMeasurements(
+            baseline = Measurement.from(baselineSamples),
+            optimized = Measurement.from(optimizedSamples),
+            sampleOrders = sampleOrders,
         )
+    }
+
+    private fun measureContributionList(query: String, fundingId: Long, expectedContributionCount: Int): Double {
+        val elapsedNanos = measureNanoTime {
+            assertEquals(expectedContributionCount, queryContributionIds(query, fundingId).size)
+        }
+        return elapsedNanos / NANOS_PER_MILLISECOND.toDouble()
     }
 
     private fun queryContributionIds(query: String, fundingId: Long): List<Long> =
@@ -154,6 +182,24 @@ class FundingQueryPerformanceTest {
     private data class Measurement(
         val averageMillis: Long,
         val p95Millis: Long,
+        val rawSamplesMillis: List<Long>,
+    ) {
+        companion object {
+            fun from(samples: List<Double>): Measurement {
+                val sortedSamples = samples.sorted()
+                return Measurement(
+                    averageMillis = samples.average().roundToLong(),
+                    p95Millis = sortedSamples[ceil(sortedSamples.size * 0.95).toInt() - 1].roundToLong(),
+                    rawSamplesMillis = samples.map(Double::roundToLong),
+                )
+            }
+        }
+    }
+
+    private data class ComparisonMeasurements(
+        val baseline: Measurement,
+        val optimized: Measurement,
+        val sampleOrders: List<String>,
     )
 
     companion object {

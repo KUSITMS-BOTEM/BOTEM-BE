@@ -10,6 +10,7 @@ import com.botem.global.config.JpaAuditingConfig
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import kotlin.test.assertFalse
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -42,6 +43,28 @@ class MemberParticipationPersistenceTest {
         assertFalse(exists(funding.id, OTHER_MEMBER_ID))
         assertTrue(existsAfter(funding.id, MEMBER_ID, before))
         assertFalse(existsAfter(funding.id, MEMBER_ID, LocalDateTime.now(ZoneOffset.UTC).plusMinutes(1)))
+    }
+
+    @Test
+    fun `펀딩별 보탬 목록은 취소 보탬을 제외하고 생성 순서와 ID 순서로 조회한다`() {
+        val funding = saveFunding()
+        val first = contributionRepository.saveAndFlush(
+            contribution(funding.id, MEMBER_ID, ContributionStatus.MESSAGE_ONLY),
+        )
+        contributionRepository.saveAndFlush(
+            contribution(funding.id, CANCELLED_MEMBER_ID, ContributionStatus.AWAITING_TRANSFER).also { it.cancel() },
+        )
+        val second = contributionRepository.saveAndFlush(
+            contribution(funding.id, OTHER_MEMBER_ID, ContributionStatus.MESSAGE_ONLY),
+        )
+
+        val contributions = contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(
+            funding.id,
+            ContributionStatus.CANCELLED,
+        )
+
+        assertEquals(listOf(first.id, second.id), contributions.map(Contribution::id))
+        assertTrue(contributions.all { it.status != ContributionStatus.CANCELLED })
     }
 
     private fun exists(fundingId: Long, userId: Long): Boolean =
