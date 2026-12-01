@@ -14,11 +14,9 @@
       --text-primary: #222222;
       --text-secondary: #404040;
       --text-tertiary: #5E5E5E;
-      --text-quaternary: #808080;
       --text-on-fill: #FFFFFF;
       --text-brand: #D45000;
       --text-danger: #D22030;
-      --text-success: #0092CD;
       --fill-brand: #FF6200;
       --fill-brand-weak: #FFF0EB;
       --fill-neutral-weak: #F7F7F7;
@@ -56,7 +54,7 @@
     .progress { flex: 1 1 240px; display: flex; flex-direction: column; gap: 8px; }
     .progress-bar { height: 8px; background: var(--fill-neutral-weak); border-radius: var(--radius-full); overflow: hidden; }
     .progress-bar span { display: block; height: 100%; width: 0; background: var(--fill-brand); border-radius: inherit; transition: width .3s; }
-    .summary { font-size: 13px; color: var(--text-quaternary); }
+    .summary { font-size: 13px; color: var(--text-tertiary); }
     .filters {
       display: flex; flex-wrap: wrap; gap: 8px; padding-block: 12px;
       position: sticky; top: 0; background: var(--bg-lower); z-index: 1;
@@ -66,7 +64,7 @@
       border: 1px solid var(--border-default); border-radius: var(--radius-medium); padding: 8px 12px;
     }
     input:focus-visible, select:focus-visible { outline: none; border-color: var(--border-brand); }
-    input::placeholder { color: var(--text-quaternary); }
+    input::placeholder { color: var(--text-tertiary); }
     .filters input[type="search"] { flex: 1 1 240px; }
     main { padding-block: 4px 48px; }
     .table-card { overflow-x: auto; }
@@ -79,15 +77,16 @@
     tr.row { cursor: pointer; }
     tr.row:hover { background: var(--fill-brand-weak); }
     td.name { font-weight: 600; color: var(--text-strong); }
-    tr.row.done td.name { color: var(--text-quaternary); font-weight: 500; }
+    tr.row.done td.name { color: var(--text-tertiary); font-weight: 500; }
     .method {
       display: inline-block; min-width: 60px; text-align: center; font-size: 13px; font-weight: 700; line-height: 1.252;
       border-radius: var(--radius-xsmall); padding: 4px 8px;
     }
+    /* 배지 글자는 대비 4.5:1 이상이 되도록 모두 Primary로 두고, 메서드는 면 색으로 구분한다 */
     .GET { background: var(--fill-lime-weak); color: var(--text-primary); }
-    .POST { background: var(--fill-blue-weak); color: var(--text-success); }
-    .PUT, .PATCH { background: var(--fill-brand-weak); color: var(--text-brand); }
-    .DELETE { background: var(--fill-danger-weak); color: var(--text-danger); }
+    .POST { background: var(--fill-blue-weak); color: var(--text-primary); }
+    .PUT, .PATCH { background: var(--fill-brand-weak); color: var(--text-primary); }
+    .DELETE { background: var(--fill-danger-weak); color: var(--text-primary); }
     code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; letter-spacing: 0; color: var(--text-secondary); word-break: break-all; }
     .tag { color: var(--text-tertiary); font-size: 13px; }
     /* 좁은 화면에서도 담당자 이름(3글자)이 잘리지 않도록 선택 칸 너비를 고정한다 */
@@ -111,9 +110,9 @@
     .detail p { margin: 0 0 8px; white-space: pre-wrap; color: var(--text-secondary); }
     .fields { margin: 0; padding-left: 18px; color: var(--text-secondary); }
     .fields li { margin: 4px 0; }
-    .optional { color: var(--text-quaternary); font-size: 13px; }
+    .optional { color: var(--text-tertiary); font-size: 13px; }
     pre { margin: 0 0 8px; padding: 12px; overflow-x: auto; background: var(--bg-default); border: 1px solid var(--border-weak); border-radius: var(--radius-medium); }
-    .saved { color: var(--text-success); font-size: 13px; font-weight: 600; margin-left: 6px; }
+    .saved { color: var(--text-secondary); font-size: 13px; font-weight: 600; margin-left: 6px; }
     .error { color: var(--text-danger); padding: 16px; }
     @media (max-width: 760px) {
       .hide-mobile { display: none; }
