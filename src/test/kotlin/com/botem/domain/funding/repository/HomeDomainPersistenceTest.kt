@@ -355,7 +355,7 @@ class HomeDomainPersistenceTest {
     }
 
     @Test
-    fun `사용자가 인증할 생일 펀딩 선물을 오래된 마감 순으로 조회하고 서프라이즈와 취소 참여와 완료 인증을 제외한다`() {
+    fun `사용자가 인증할 생일·서프라이즈 선물을 오래된 마감 순으로 조회하고 취소 참여와 완료된 펀딩을 제외한다`() {
         val recipient = saveUser()
         val organizer = saveUser()
         val participant = saveUser()
@@ -379,6 +379,17 @@ class HomeDomainPersistenceTest {
                 recipientId = recipient.id,
                 type = FundingType.SURPRISE,
                 deadline = LocalDateTime.of(2026, 10, 2, 23, 59),
+                account = organizerAccount,
+                wish = organizerWish,
+            ),
+        )
+        // 인증 없이 선물 선택만으로 완료 처리됐던 서프라이즈는 PENDING 인증이 남아 있어도 제외한다
+        val legacyCompletedSurprise = fundingRepository.saveAndFlush(
+            fundingForVerification(
+                ownerId = organizer.id,
+                recipientId = recipient.id,
+                type = FundingType.SURPRISE,
+                deadline = LocalDateTime.of(2026, 9, 28, 23, 59),
                 account = organizerAccount,
                 wish = organizerWish,
             ),
@@ -409,6 +420,13 @@ class HomeDomainPersistenceTest {
         val surpriseVerification = giftVerificationRepository.saveAndFlush(GiftVerification(surpriseFunding.id))
         val completedVerification = giftVerificationRepository.saveAndFlush(GiftVerification(completedFunding.id))
         giftVerificationRepository.saveAndFlush(GiftVerification(unrelatedFunding.id))
+        giftVerificationRepository.saveAndFlush(GiftVerification(legacyCompletedSurprise.id))
+        entityManager.createNativeQuery(
+            "UPDATE fundings SET status = 'COMPLETED', completed_at = :completedAt WHERE id = :fundingId",
+        )
+            .setParameter("completedAt", LocalDateTime.of(2026, 11, 1, 12, 0))
+            .setParameter("fundingId", legacyCompletedSurprise.id)
+            .executeUpdate()
         completedVerification.complete(
             imageUrl = "https://image.example.com/completed.jpg",
             thankYouMessage = null,
@@ -455,9 +473,9 @@ class HomeDomainPersistenceTest {
             ContributionStatus.CANCELLED,
         )
 
-        assertEquals(1L, pendingCount)
+        assertEquals(2L, pendingCount)
         assertEquals(
-            listOf(birthdayVerification.id),
+            listOf(birthdayVerification.id, surpriseVerification.id),
             targets.map { it.giftVerificationId },
         )
         assertEquals(2L, targets[0].participantCount)
@@ -508,6 +526,16 @@ class HomeDomainPersistenceTest {
             ),
         )
         val completed = fundingRepository.saveAndFlush(
+            fundingForVerification(
+                ownerId = namedOrganizer.id,
+                recipientId = recipient.id,
+                type = FundingType.SURPRISE,
+                deadline = LocalDateTime.of(2026, 11, 5, 0, 0),
+                account = namedAccount,
+                wish = namedWish,
+            ),
+        )
+        val giftChosen = fundingRepository.saveAndFlush(
             fundingForVerification(
                 ownerId = namedOrganizer.id,
                 recipientId = recipient.id,
@@ -569,6 +597,7 @@ class HomeDomainPersistenceTest {
         updateFundingStatus(revealedExactlyNow.id, FundingStatus.WAITING_REVEAL)
         updateFundingStatus(notPrepared.id, FundingStatus.CLOSED)
         updateFundingStatus(completed.id, FundingStatus.COMPLETED)
+        updateFundingStatus(giftChosen.id, FundingStatus.WAITING_GIFT_VERIFICATION)
         updateFundingStatus(cancelled.id, FundingStatus.CANCELLED)
         entityManager.clear()
 
