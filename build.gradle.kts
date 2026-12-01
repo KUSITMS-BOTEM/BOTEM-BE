@@ -36,6 +36,7 @@ dependencies {
 	implementation("io.sentry:sentry-logback:8.63.0")
 	implementation("io.github.resilience4j:resilience4j-spring-boot4:2.4.0")
 	implementation("software.amazon.awssdk:s3:2.57.0")
+	implementation("software.amazon.awssdk:cloudfront:2.57.0")
 	implementation("org.jetbrains.kotlin:kotlin-reflect")
 	implementation("tools.jackson.module:jackson-module-kotlin")
 	runtimeOnly("com.mysql:mysql-connector-j")
