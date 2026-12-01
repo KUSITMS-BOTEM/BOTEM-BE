@@ -1,6 +1,7 @@
 package com.botem.domain.funding.dto.response
 
 import com.botem.domain.funding.entity.ContributionStatus
+import com.botem.global.file.FileUrl
 import java.time.LocalDateTime
 
 data class MyContributionListResponse(
@@ -19,8 +20,8 @@ data class MyContributionResponse(
     val message: String?,
     val paperTemplateCode: String?,
     val decorationCode: String?,
-    val photoUrl: String?,
-    val voiceUrl: String?,
+    @FileUrl val photoUrl: String?,
+    @FileUrl val voiceUrl: String?,
     val voiceDurationSeconds: Int?,
     val voiceTranscript: String?,
     val participatedAt: LocalDateTime,

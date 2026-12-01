@@ -4,6 +4,7 @@ import com.botem.domain.funding.entity.ContributionStatus
 import com.botem.domain.funding.entity.Funding
 import com.botem.domain.funding.entity.FundingStatus
 import com.botem.domain.funding.repository.projection.FundingContributionSummary
+import com.botem.global.file.FileUrl
 import java.time.LocalDateTime
 
 data class FundingResultResponse(
@@ -62,7 +63,7 @@ data class FundingResultResponse(
 data class FundingResultContributionResponse(
     val contributionId: Long,
     val name: String,
-    val profileImageUrl: String?,
+    @FileUrl val profileImageUrl: String?,
     val status: ContributionStatus,
     val participatedAt: LocalDateTime,
     val hasMessage: Boolean,

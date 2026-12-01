@@ -3,6 +3,7 @@ package com.botem.domain.funding.dto.response
 import com.botem.domain.funding.entity.Contribution
 import com.botem.domain.funding.entity.ContributionStatus
 import com.botem.domain.funding.entity.RollingPaperMessage
+import com.botem.global.file.FileUrl
 import java.time.Instant
 
 data class GuestContributionResponse(
@@ -13,8 +14,8 @@ data class GuestContributionResponse(
     val message: String?,
     val paperTemplateCode: String?,
     val decorationCode: String?,
-    val photoUrl: String?,
-    val voiceUrl: String?,
+    @FileUrl val photoUrl: String?,
+    @FileUrl val voiceUrl: String?,
     val voiceDurationSeconds: Int?,
     val voiceTranscript: String?,
     val accessToken: String,
@@ -53,8 +54,8 @@ data class UpdatedGuestContributionResponse(
     val message: String?,
     val paperTemplateCode: String,
     val decorationCode: String?,
-    val photoUrl: String?,
-    val voiceUrl: String?,
+    @FileUrl val photoUrl: String?,
+    @FileUrl val voiceUrl: String?,
     val voiceDurationSeconds: Int?,
     val voiceTranscript: String?,
 ) {

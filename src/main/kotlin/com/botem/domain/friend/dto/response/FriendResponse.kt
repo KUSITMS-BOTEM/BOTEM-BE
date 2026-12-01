@@ -2,6 +2,7 @@ package com.botem.domain.friend.dto.response
 
 import com.botem.domain.friend.repository.projection.FriendProjection
 import com.botem.domain.user.entity.daysUntilNextBirthday
+import com.botem.global.file.FileUrl
 import com.fasterxml.jackson.annotation.JsonFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -10,7 +11,7 @@ import java.time.MonthDay
 data class FriendResponse(
     val userId: Long,
     val name: String,
-    val profileImageUrl: String?,
+    @FileUrl val profileImageUrl: String?,
     @get:JsonFormat(pattern = "MM-dd")
     val birthday: MonthDay?,
     val birthdayDday: Long?,

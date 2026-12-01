@@ -1,6 +1,7 @@
 package com.botem.domain.funding.dto.response
 
 import com.botem.domain.funding.entity.ContributionStatus
+import com.botem.global.file.FileUrl
 import java.time.LocalDateTime
 
 // 입금 확인 대기 목록. 개설자가 통장 입금 내역과 대조하도록 이름·참여 시각·금액을 반환한다
@@ -12,7 +13,7 @@ data class PendingContributionListResponse(
 data class PendingContributionResponse(
     val contributionId: Long,
     val participantName: String,
-    val profileImageUrl: String?,
+    @FileUrl val profileImageUrl: String?,
     val participatedAt: LocalDateTime,
     val amount: Long,
 )

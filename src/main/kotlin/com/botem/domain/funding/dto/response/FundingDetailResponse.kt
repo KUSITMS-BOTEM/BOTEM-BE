@@ -3,6 +3,7 @@ package com.botem.domain.funding.dto.response
 import com.botem.domain.funding.entity.FundingProductSnapshot
 import com.botem.domain.funding.entity.FundingType
 import com.botem.domain.funding.entity.GiftVerification
+import com.botem.global.file.FileUrl
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -14,7 +15,7 @@ data class FundingDetailResponse(
     val title: String?,
     // '{이름}의 생일' 제목용 주인공. 생일 펀딩은 개설자, 서프라이즈는 받는 사람이다
     val celebrantName: String,
-    val celebrantProfileImageUrl: String?,
+    @FileUrl val celebrantProfileImageUrl: String?,
     val targetAmount: Long,
     // 금액 입력칸에 미리 채울 1인 추천 금액. 없으면 null
     val recommendedAmount: Long?,
@@ -43,7 +44,7 @@ data class FundingDetailResponse(
 
 // 구매 경로와 대체 상품명은 공개하지 않는다
 data class FundingDetailGiftVerificationResponse(
-    val imageUrl: String?,
+    @FileUrl val imageUrl: String?,
     val thankYouMessage: String?,
     val completedAt: LocalDateTime?,
 ) {
@@ -80,7 +81,7 @@ data class FundingDetailProductResponse(
 data class FundingDetailParticipantResponse(
     val order: Int,
     val name: String,
-    val profileImageUrl: String?,
+    @FileUrl val profileImageUrl: String?,
     val contributedDate: LocalDate,
 )
 

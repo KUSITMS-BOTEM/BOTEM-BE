@@ -2,6 +2,7 @@ package com.botem.domain.funding.dto.response
 
 import com.botem.domain.funding.entity.ContributionStatus
 import com.botem.domain.funding.entity.FundingType
+import com.botem.global.file.FileUrl
 import java.time.LocalDateTime
 
 // 개설자 전용 펀딩 관리 화면. 개설자에게도 참여자별 금액은 반환하지 않는다
@@ -47,7 +48,7 @@ data class OwnerFundingParticipantResponse(
     val contributionId: Long,
     val order: Int,
     val name: String,
-    val profileImageUrl: String?,
+    @FileUrl val profileImageUrl: String?,
     val status: ContributionStatus,
     val participatedAt: LocalDateTime,
     val thankCardSent: Boolean,

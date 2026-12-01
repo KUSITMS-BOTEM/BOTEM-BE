@@ -1,5 +1,6 @@
 package com.botem.domain.funding.dto.response
 
+import com.botem.global.file.FileUrl
 import java.time.LocalDate
 
 data class SurpriseThankCardFriendsResponse(
@@ -10,7 +11,7 @@ data class SurpriseThankCardFriendsResponse(
 data class SurpriseThankCardFriendResponse(
     val contributionId: Long,
     val name: String,
-    val profileImageUrl: String?,
+    @FileUrl val profileImageUrl: String?,
     val organizer: Boolean,
     val messageTypes: List<RollingPaperMessageType>,
     val contributedDate: LocalDate,

@@ -1,6 +1,7 @@
 package com.botem.domain.funding.dto.response
 
 import com.botem.domain.funding.entity.FundingType
+import com.botem.global.file.FileUrl
 import java.time.LocalDateTime
 
 data class FundingArchiveResponse(
@@ -35,12 +36,12 @@ data class FundingArchiveCardResponse(
 
 data class FundingArchiveUserResponse(
     val name: String,
-    val profileImageUrl: String?,
+    @FileUrl val profileImageUrl: String?,
 )
 
 data class FundingArchiveRepresentativeMessageResponse(
     val writerName: String,
-    val writerProfileImageUrl: String?,
+    @FileUrl val writerProfileImageUrl: String?,
     val content: String?,
     val paperTemplateCode: String,
     val hasVoice: Boolean,
