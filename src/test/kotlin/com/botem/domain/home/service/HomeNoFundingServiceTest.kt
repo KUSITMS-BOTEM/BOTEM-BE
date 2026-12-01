@@ -5,7 +5,6 @@ import com.botem.domain.home.dto.response.HomeFundingCardResponse
 import com.botem.domain.home.dto.response.HomeFundingCardType
 import com.botem.domain.home.dto.response.HomeFundingListResponse
 import com.botem.domain.home.dto.response.HomeNoFundingState
-import com.botem.domain.home.exception.HomeErrorCode
 import com.botem.domain.user.entity.User
 import com.botem.domain.user.repository.UserRepository
 import com.botem.domain.wish.entity.Wish
@@ -111,7 +110,8 @@ class HomeNoFundingServiceTest {
     }
 
     @Test
-    fun `홈에 표시할 펀딩이 있으면 사용자와 위시를 조회하지 않고 예외를 반환한다`() {
+    fun `홈에 표시할 펀딩이 있으면 위시를 조회하지 않고 펀딩 있음 상태를 반환한다`() {
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user(MonthDay.of(12, 1))))
         given(homeFundingService.getHomeFundings(USER_ID)).willReturn(
             HomeFundingListResponse(
                 fundingCards = listOf(homeFundingCard()),
@@ -120,12 +120,14 @@ class HomeNoFundingServiceTest {
             ),
         )
 
-        val exception = assertThrows<BusinessException> {
-            service.getNoFundingHome(USER_ID)
-        }
+        val response = service.getNoFundingHome(USER_ID)
 
-        assertEquals(HomeErrorCode.FUNDING_CARD_EXISTS, exception.errorCode)
-        verifyNoInteractions(userRepository, wishRepository)
+        assertEquals(HomeNoFundingState.HAS_FUNDING, response.state)
+        assertEquals("지유", response.nickname)
+        assertNull(response.birthdayDday)
+        assertEquals(emptyList(), response.wishes.content)
+        assertEquals(0L, response.wishes.totalElements)
+        verifyNoInteractions(wishRepository)
     }
 
     private fun emptyHomeFundings(): HomeFundingListResponse =

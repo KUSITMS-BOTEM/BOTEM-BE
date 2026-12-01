@@ -56,7 +56,9 @@ interface HomeControllerDocs {
         description = """
             홈에 표시할 펀딩이 없는 사용자의 위시 추천 또는 빈 홈 상태를 조회합니다.
             위시는 최신 등록 순으로 반환하며, 생일이 30일 이내이면 생일 D-day를 함께 반환합니다.
-            홈에 표시할 펀딩이 존재하면 409 Conflict를 반환합니다.
+            홈에 표시할 펀딩이 존재하면 state를 HAS_FUNDING으로 반환합니다.
+            이때 birthdayDday는 null, wishes는 빈 목록이므로 펀딩 목록(/api/home/fundings)으로 화면을 그립니다.
+            펀딩 목록 조회와 동시에 요청할 수 있습니다.
         """,
     )
     @ApiResponses(
@@ -74,16 +76,15 @@ interface HomeControllerDocs {
                             name = "빈 홈 상태",
                             value = EMPTY_HOME_EXAMPLE,
                         ),
+                        ExampleObject(
+                            name = "펀딩이 있는 상태",
+                            value = HAS_FUNDING_EXAMPLE,
+                        ),
                     ],
                 ),
             ],
         ),
         SwaggerApiResponse(responseCode = "401", description = "인증 실패"),
-        SwaggerApiResponse(
-            responseCode = "409",
-            description = "홈에 표시할 펀딩 존재",
-            content = [Content(examples = [ExampleObject(value = FUNDING_EXISTS_EXAMPLE)])],
-        ),
     )
     fun getNoFundingHome(
         @Parameter(hidden = true) userId: Long,
@@ -310,14 +311,22 @@ interface HomeControllerDocs {
               "error": null
             }
         """
-        private const val FUNDING_EXISTS_EXAMPLE = """
+        private const val HAS_FUNDING_EXAMPLE = """
             {
-              "success": false,
-              "data": null,
-              "error": {
-                "code": "HOME_001",
-                "message": "홈에 표시할 펀딩이 존재합니다."
-              }
+              "success": true,
+              "data": {
+                "state": "HAS_FUNDING",
+                "nickname": "지유",
+                "birthdayDday": null,
+                "wishes": {
+                  "content": [],
+                  "page": 0,
+                  "size": 10,
+                  "totalElements": 0,
+                  "hasNext": false
+                }
+              },
+              "error": null
             }
         """
         private const val GIFT_VERIFICATION_BANNER_VISIBLE_EXAMPLE = """
