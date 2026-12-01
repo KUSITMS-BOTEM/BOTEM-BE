@@ -11,7 +11,6 @@ import com.botem.domain.funding.entity.FundingProductSnapshot
 import com.botem.domain.funding.entity.FundingStatus
 import com.botem.domain.funding.entity.FundingType
 import com.botem.domain.funding.exception.FundingErrorCode
-import com.botem.domain.funding.repository.ContributionRepository
 import com.botem.domain.funding.repository.ContributionThankCardRepository
 import com.botem.domain.funding.repository.FundingRepository
 import com.botem.domain.funding.repository.RollingPaperMessageRepository
@@ -20,7 +19,6 @@ import com.botem.domain.user.repository.UserRepository
 import com.botem.global.entity.BaseEntity
 import com.botem.global.exception.BusinessException
 import org.junit.jupiter.api.Test
-import org.mockito.ArgumentMatchers.anyIterable
 import org.mockito.BDDMockito.given
 import org.mockito.Mockito.mock
 import java.time.Clock
@@ -37,13 +35,13 @@ import kotlin.test.assertTrue
 class OwnerFundingDetailServiceTest {
 
     private val fundingRepository = mock(FundingRepository::class.java)
-    private val contributionRepository = mock(ContributionRepository::class.java)
+    private val fundingContributionReadService = mock(FundingContributionReadService::class.java)
     private val contributionThankCardRepository = mock(ContributionThankCardRepository::class.java)
     private val rollingPaperMessageRepository = mock(RollingPaperMessageRepository::class.java)
     private val userRepository = mock(UserRepository::class.java)
     private val service = OwnerFundingDetailService(
         fundingRepository = fundingRepository,
-        contributionRepository = contributionRepository,
+        fundingContributionReadService = fundingContributionReadService,
         contributionThankCardRepository = contributionThankCardRepository,
         rollingPaperMessageRepository = rollingPaperMessageRepository,
         userRepository = userRepository,
@@ -77,8 +75,16 @@ class OwnerFundingDetailServiceTest {
             contribution(id = 3L, name = "취소", amount = 5_000L, status = ContributionStatus.CANCELLED),
             contribution(id = 4L, userId = MEMBER_ID, name = "하린", amount = 20_000L),
         )
-        given(userRepository.findAllById(anyIterable()))
-            .willReturn(listOf(User(kakaoId = 1L, nickname = "하린", profileImageUrl = PROFILE_URL).withId(MEMBER_ID)))
+        given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
+            FundingContributionReadModel(
+                listOf(
+                    contribution(id = 1L, userId = MEMBER_ID, name = "하린", amount = 10_000L, confirmed = true),
+                    contribution(id = 2L, name = "도윤", amount = 0L, status = ContributionStatus.MESSAGE_ONLY),
+                    contribution(id = 4L, userId = MEMBER_ID, name = "하린", amount = 20_000L),
+                ),
+                mapOf(MEMBER_ID to PROFILE_URL),
+            ),
+        )
 
         val response = service.getManagementDetail(OWNER_ID, FUNDING_ID)
 
@@ -103,7 +109,6 @@ class OwnerFundingDetailServiceTest {
             contribution(id = 1L, userId = MEMBER_ID, name = "하린", amount = 10_000L, confirmed = true),
             contribution(id = 2L, name = "도윤", amount = 10_000L, confirmed = true),
         )
-        given(userRepository.findAllById(anyIterable())).willReturn(emptyList())
         given(contributionThankCardRepository.findAllByContributionIdIn(listOf(1L, 2L))).willReturn(
             listOf(
                 ContributionThankCard(
@@ -283,8 +288,9 @@ class OwnerFundingDetailServiceTest {
     }
 
     private fun givenContributions(vararg contributions: Contribution) {
-        given(contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(FUNDING_ID, ContributionStatus.CANCELLED))
-            .willReturn(contributions.filter { it.status != ContributionStatus.CANCELLED })
+        given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
+            FundingContributionReadModel(contributions.filter { it.status != ContributionStatus.CANCELLED }, emptyMap()),
+        )
     }
 
     private fun funding(

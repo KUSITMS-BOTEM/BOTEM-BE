@@ -12,14 +12,11 @@ import com.botem.domain.funding.entity.FundingStatus
 import com.botem.domain.funding.entity.FundingType
 import com.botem.domain.funding.entity.GiftVerification
 import com.botem.domain.funding.exception.FundingErrorCode
-import com.botem.domain.funding.repository.ContributionRepository
 import com.botem.domain.funding.repository.FundingRepository
 import com.botem.domain.funding.repository.GiftVerificationRepository
-import com.botem.domain.user.entity.User
 import com.botem.domain.user.repository.UserRepository
 import com.botem.global.exception.BusinessException
 import org.junit.jupiter.api.Test
-import org.mockito.ArgumentMatchers.anyIterable
 import org.mockito.BDDMockito.given
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
@@ -41,12 +38,12 @@ import kotlin.test.assertTrue
 class FundingDetailServiceTest {
 
     private val fundingRepository = mock(FundingRepository::class.java)
-    private val contributionRepository = mock(ContributionRepository::class.java)
+    private val fundingContributionReadService = mock(FundingContributionReadService::class.java)
     private val userRepository = mock(UserRepository::class.java)
     private val giftVerificationRepository = mock(GiftVerificationRepository::class.java)
     private val service = FundingDetailService(
         fundingRepository = fundingRepository,
-        contributionRepository = contributionRepository,
+        fundingContributionReadService = fundingContributionReadService,
         userRepository = userRepository,
         giftVerificationRepository = giftVerificationRepository,
         clock = Clock.fixed(Instant.parse("2026-11-14T15:00:00Z"), ZoneId.of("Asia/Seoul")),
@@ -68,8 +65,17 @@ class FundingDetailServiceTest {
             contribution(userId = null, name = "익명2", amount = 0L, status = ContributionStatus.MESSAGE_ONLY, createdAt = NOW.minusDays(1)),
             contribution(userId = 99L, name = "취소한 친구", amount = 50_000L, status = ContributionStatus.CANCELLED),
         )
-        given(userRepository.findAllById(setOf(PARTICIPANT_ID)))
-            .willReturn(listOf(user(PARTICIPANT_ID, "https://image.example.com/jiyu.jpg")))
+        given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
+            FundingContributionReadModel(
+                listOf(
+                    contribution(userId = PARTICIPANT_ID, name = "지유", amount = 30_000L, confirmed = true, createdAt = NOW.minusDays(3)),
+                    contribution(userId = null, name = "익명1", amount = 10_000L, status = ContributionStatus.PENDING_CONFIRMATION, createdAt = NOW.minusDays(2)),
+                    contribution(userId = PARTICIPANT_ID, name = "지유 다른 이름", amount = 20_000L, confirmed = true, createdAt = NOW.minusDays(1)),
+                    contribution(userId = null, name = "익명2", amount = 0L, status = ContributionStatus.MESSAGE_ONLY, createdAt = NOW.minusDays(1)),
+                ),
+                mapOf(PARTICIPANT_ID to "https://image.example.com/jiyu.jpg"),
+            ),
+        )
 
         val result = service.getDetail(null, FUNDING_ID)
 
@@ -306,9 +312,9 @@ class FundingDetailServiceTest {
     }
 
     private fun givenContributions(vararg contributions: Contribution) {
-        given(contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(FUNDING_ID, ContributionStatus.CANCELLED))
-            .willReturn(contributions.filter { it.status != ContributionStatus.CANCELLED })
-        given(userRepository.findAllById(anyIterable())).willReturn(emptyList())
+        given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
+            FundingContributionReadModel(contributions.filter { it.status != ContributionStatus.CANCELLED }, emptyMap()),
+        )
     }
 
     @Test
@@ -320,7 +326,7 @@ class FundingDetailServiceTest {
         }
 
         assertEquals(FundingErrorCode.SURPRISE_NOT_REVEALED, exception.errorCode)
-        verifyNoInteractions(contributionRepository)
+        verifyNoInteractions(fundingContributionReadService)
     }
 
     @Test
@@ -344,7 +350,7 @@ class FundingDetailServiceTest {
         }
 
         assertEquals(FundingErrorCode.SURPRISE_NOT_REVEALED, exception.errorCode)
-        verifyNoInteractions(contributionRepository)
+        verifyNoInteractions(fundingContributionReadService)
     }
 
     @Test
@@ -416,10 +422,6 @@ class FundingDetailServiceTest {
                 it.confirm(NOW)
             }
         }
-
-    private fun user(id: Long, profileImageUrl: String?): User =
-        User(kakaoId = id, nickname = "친구", profileImageUrl = profileImageUrl)
-            .also { setField(it, "id", id) }
 
     private fun setField(target: Any, fieldName: String, value: Any) {
         target.javaClass.getDeclaredField(fieldName).apply {
