@@ -18,14 +18,19 @@ interface GiftVerificationRepository : JpaRepository<GiftVerification, Long> {
 
     fun findByFundingId(fundingId: Long): GiftVerification?
 
+    // 인증 없이 완료 처리했던 서프라이즈(V39)에 남은 PENDING 인증은 funding.completedAt으로 걸러낸다
     @Query(
         """
         SELECT COUNT(verification.id)
         FROM GiftVerification verification
         JOIN Funding funding ON funding.id = verification.fundingId
         WHERE verification.status = :status
-          AND funding.type = com.botem.domain.funding.entity.FundingType.BIRTHDAY
-          AND funding.ownerId = :userId
+          AND funding.completedAt IS NULL
+          AND (
+            (funding.type = com.botem.domain.funding.entity.FundingType.BIRTHDAY AND funding.ownerId = :userId)
+            OR
+            (funding.type = com.botem.domain.funding.entity.FundingType.SURPRISE AND funding.recipientId = :userId)
+          )
         """,
     )
     fun countByRecipientAndStatus(
@@ -54,8 +59,12 @@ interface GiftVerificationRepository : JpaRepository<GiftVerification, Long> {
           ON contribution.fundingId = funding.id
           AND contribution.status <> :excludedContributionStatus
         WHERE verification.status = :status
-          AND funding.type = com.botem.domain.funding.entity.FundingType.BIRTHDAY
-          AND funding.ownerId = :userId
+          AND funding.completedAt IS NULL
+          AND (
+            (funding.type = com.botem.domain.funding.entity.FundingType.BIRTHDAY AND funding.ownerId = :userId)
+            OR
+            (funding.type = com.botem.domain.funding.entity.FundingType.SURPRISE AND funding.recipientId = :userId)
+          )
         GROUP BY
             verification.id,
             funding.id,

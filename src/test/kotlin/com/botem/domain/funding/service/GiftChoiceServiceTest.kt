@@ -17,10 +17,7 @@ import org.mockito.BDDMockito.given
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
-import java.time.Clock
-import java.time.Instant
 import java.time.LocalDateTime
-import java.time.ZoneId
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -29,11 +26,7 @@ class GiftChoiceServiceTest {
 
     private val fundingRepository = mock(FundingRepository::class.java)
     private val giftVerificationRepository = mock(GiftVerificationRepository::class.java)
-    private val service = GiftChoiceService(
-        fundingRepository,
-        giftVerificationRepository,
-        Clock.fixed(Instant.parse("2026-11-20T03:00:00Z"), ZoneId.of("Asia/Seoul")),
-    )
+    private val service = GiftChoiceService(fundingRepository, giftVerificationRepository)
 
     @Test
     fun `결과를 연 생일 펀딩의 선물을 정하면 인증 대기를 만들고 구매 링크를 반환한다`() {
@@ -65,17 +58,39 @@ class GiftChoiceServiceTest {
     }
 
     @Test
-    fun `수신자가 공개된 서프라이즈의 선물을 정하면 완료하고 재요청에도 같은 결과를 반환한다`() {
+    fun `수신자가 공개된 서프라이즈의 선물을 정하면 인증 대기를 만들고 재요청에도 같은 인증을 반환한다`() {
         val funding = revealedSurpriseFunding()
         given(fundingRepository.findByIdForUpdate(FUNDING_ID)).willReturn(funding)
+        given(giftVerificationRepository.findByFundingId(FUNDING_ID)).willReturn(null)
+        given(giftVerificationRepository.save(any(GiftVerification::class.java))).willAnswer { invocation ->
+            (invocation.arguments[0] as GiftVerification).also { setField(it, GiftVerification::class.java, "id", VERIFICATION_ID) }
+        }
 
         val first = service.choose(RECIPIENT_ID, FUNDING_ID)
+        given(giftVerificationRepository.findByFundingId(FUNDING_ID))
+            .willReturn(GiftVerification(FUNDING_ID).also { setField(it, GiftVerification::class.java, "id", VERIFICATION_ID) })
         val retried = service.choose(RECIPIENT_ID, FUNDING_ID)
 
-        assertEquals(FundingStatus.COMPLETED, funding.status)
-        assertNull(first.giftVerificationId)
-        assertNull(retried.giftVerificationId)
+        assertEquals(FundingStatus.WAITING_GIFT_VERIFICATION, funding.status)
+        assertNull(funding.completedAt)
+        assertEquals(VERIFICATION_ID, first.giftVerificationId)
+        assertEquals(VERIFICATION_ID, retried.giftVerificationId)
         assertEquals("https://shop.example.com/product", first.productUrl)
+        verify(giftVerificationRepository).save(any(GiftVerification::class.java))
+    }
+
+    @Test
+    fun `인증 없이 완료됐던 서프라이즈에 다시 요청하면 상태를 바꾸지 않고 인증 정보 없이 반환한다`() {
+        val funding = revealedSurpriseFunding().also {
+            setField(it, Funding::class.java, "status", FundingStatus.COMPLETED)
+        }
+        given(fundingRepository.findByIdForUpdate(FUNDING_ID)).willReturn(funding)
+        given(giftVerificationRepository.findByFundingId(FUNDING_ID)).willReturn(null)
+
+        val response = service.choose(RECIPIENT_ID, FUNDING_ID)
+
+        assertEquals(FundingStatus.COMPLETED, funding.status)
+        assertNull(response.giftVerificationId)
         verify(giftVerificationRepository, never()).save(any(GiftVerification::class.java))
     }
 

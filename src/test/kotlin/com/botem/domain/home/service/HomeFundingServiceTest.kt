@@ -209,6 +209,36 @@ class HomeFundingServiceTest {
     }
 
     @Test
+    fun `선물을 고른 서프라이즈는 받는 사람에게 인증 전 카드로, 주최자에게는 공개 후 카드 없이 반환한다`() {
+        val giftChosen = funding(
+            id = 6L,
+            type = FundingType.SURPRISE,
+            status = FundingStatus.WAITING_GIFT_VERIFICATION,
+            deadline = LocalDateTime.of(2026, 11, 5, 23, 59),
+            revealAt = LocalDateTime.of(2026, 11, 7, 0, 0),
+        )
+        given(
+            fundingRepository.findAllByRecipientIdAndTypeAndStatus(
+                RECIPIENT_ID,
+                FundingType.SURPRISE,
+                FundingStatus.WAITING_GIFT_VERIFICATION,
+            ),
+        ).willReturn(listOf(giftChosen))
+        given(fundingRepository.findAllByOwnerIdAndStatusIn(USER_ID, CANDIDATE_STATUSES)).willReturn(listOf(giftChosen))
+        given(userRepository.findAllById(setOf(RECIPIENT_ID))).willReturn(
+            listOf(User(kakaoId = 2L, nickname = "서준닉", profileImageUrl = null, name = "서준").also { setField(it, "id", RECIPIENT_ID) }),
+        )
+
+        val recipientCard = service.getHomeFundings(RECIPIENT_ID).fundingCards.single()
+        val ownerCards = service.getHomeFundings(USER_ID).fundingCards
+
+        assertEquals(HomeFundingCardType.OPENED_UNVERIFIED, recipientCard.cardType)
+        assertEquals(SurpriseStage.GIFT_PREPARED, recipientCard.surpriseStage)
+        assertEquals("서준", recipientCard.recipientName)
+        assertTrue(ownerCards.isEmpty())
+    }
+
+    @Test
     fun `마감된 생일 펀딩은 상태 전환과 목표 달성 여부에 관계없이 미열람 카드로 반환한다`() {
         val fundingStatusNotChanged = funding(
             id = 1L,
@@ -491,6 +521,7 @@ class HomeFundingServiceTest {
 
     companion object {
         private const val USER_ID = 1L
+        private const val RECIPIENT_ID = 2L
         private val CANDIDATE_STATUSES = setOf(
             FundingStatus.FUNDING,
             FundingStatus.CLOSED,
