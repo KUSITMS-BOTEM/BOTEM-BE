@@ -7,3 +7,6 @@ cloudfront_public_key_pem = <<-EOT
 ...
 -----END PUBLIC KEY-----
 EOT
+
+# 운영 EC2 인스턴스 프로파일의 Role 이름 (aws ec2 describe-instances로 확인)
+app_role_name = "<EC2 Role 이름>"
