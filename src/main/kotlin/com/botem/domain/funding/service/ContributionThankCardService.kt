@@ -170,7 +170,7 @@ class ContributionThankCardService(
         if (contributions.isEmpty()) {
             return SurpriseThankCardFriendsResponse(fundingId, emptyList())
         }
-        val contributionIds = contributions.map(Contribution::id)
+        val contributionIds = contributions.map(FundingContributionReadRow::contributionId)
         val messagesByContributionId = rollingPaperMessageRepository.findAllByContributionIdIn(contributionIds)
             .associateBy { it.contributionId }
         val thankCardContributionIds = contributionThankCardRepository.findAllByContributionIdIn(contributionIds)
@@ -179,13 +179,13 @@ class ContributionThankCardService(
             fundingId = fundingId,
             friends = contributions.map { contribution ->
                 SurpriseThankCardFriendResponse(
-                    contributionId = contribution.id,
+                    contributionId = contribution.contributionId,
                     name = contribution.participantName,
                     profileImageUrl = contributionRead.profileImageUrlOf(contribution),
                     organizer = contribution.participantUserId == funding.ownerId,
-                    messageTypes = messageTypesOf(messagesByContributionId[contribution.id]),
+                    messageTypes = messageTypesOf(messagesByContributionId[contribution.contributionId]),
                     contributedDate = contribution.createdAt.auditTimeToKorea().toLocalDate(),
-                    thankCardSent = contribution.id in thankCardContributionIds,
+                    thankCardSent = contribution.contributionId in thankCardContributionIds,
                 )
             },
         )
