@@ -1,6 +1,7 @@
 package com.botem.domain.friend.dto.response
 
 import com.botem.domain.funding.entity.FundingType
+import com.botem.global.file.FileUrl
 import com.fasterxml.jackson.annotation.JsonFormat
 import java.time.LocalDateTime
 import java.time.MonthDay
@@ -8,7 +9,7 @@ import java.time.MonthDay
 data class FriendProfileResponse(
     val userId: Long,
     val name: String,
-    val profileImageUrl: String?,
+    @FileUrl val profileImageUrl: String?,
     @get:JsonFormat(pattern = "MM-dd")
     val birthday: MonthDay?,
     val birthdayDday: Long?,

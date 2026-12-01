@@ -17,6 +17,7 @@ import com.botem.domain.funding.repository.FundingRepository
 import com.botem.domain.funding.repository.RollingPaperMessageRepository
 import com.botem.global.exception.BusinessException
 import com.botem.global.exception.CommonErrorCode
+import com.botem.global.file.FileUrlResolver
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -30,6 +31,7 @@ class GuestContributionService(
     private val accessTokenProvider: GuestContributionAccessTokenProvider,
     private val passwordVerifier: GuestContributionPasswordVerifier,
     private val rollingPaperAttachmentService: RollingPaperAttachmentService,
+    private val fileUrlResolver: FileUrlResolver,
     private val clock: Clock,
 ) {
 
@@ -68,8 +70,9 @@ class GuestContributionService(
             message = request.message,
             paperTemplateCode = request.paperTemplateCode,
             decorationCode = request.decorationCode,
-            photoUrl = request.photoUrl,
-            voiceUrl = request.voiceUrl,
+            // 파일을 바꾸지 않으면 조회 응답의 URL(서명 URL일 수 있음)을 그대로 보내므로 저장 형식으로 되돌린다
+            photoUrl = request.photoUrl?.let(fileUrlResolver::toStoredUrl),
+            voiceUrl = request.voiceUrl?.let(fileUrlResolver::toStoredUrl),
             voiceDurationSeconds = request.voiceDurationSeconds,
             voiceTranscript = request.voiceTranscript,
             voiceDurationValidationPolicy =

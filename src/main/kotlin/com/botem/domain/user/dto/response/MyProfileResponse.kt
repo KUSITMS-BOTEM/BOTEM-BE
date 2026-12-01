@@ -2,6 +2,7 @@ package com.botem.domain.user.dto.response
 
 import com.botem.domain.user.entity.User
 import com.botem.global.entity.auditTimeToKorea
+import com.botem.global.file.FileUrl
 import com.fasterxml.jackson.annotation.JsonFormat
 import java.time.LocalDate
 import java.time.MonthDay
@@ -9,7 +10,7 @@ import java.time.MonthDay
 data class MyProfileResponse(
     val nickname: String,
     val name: String?,
-    val profileImageUrl: String?,
+    @FileUrl val profileImageUrl: String?,
     @get:JsonFormat(pattern = "MM-dd")
     val birthday: MonthDay?,
     val wishProfileUrl: String,

@@ -18,6 +18,9 @@ import com.botem.domain.funding.repository.FundingRepository
 import com.botem.domain.funding.repository.RollingPaperMessageRepository
 import com.botem.global.exception.BusinessException
 import com.botem.global.exception.CommonErrorCode
+import com.botem.global.file.FileUrlResolver
+import com.botem.global.property.FileDeliveryProperties
+import com.botem.global.property.S3Properties
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.BDDMockito.given
@@ -27,6 +30,7 @@ import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
+import software.amazon.awssdk.services.s3.presigner.S3Presigner
 import org.springframework.test.util.ReflectionTestUtils.setField
 import java.time.Clock
 import java.time.Instant
@@ -51,6 +55,14 @@ class GuestContributionServiceTest {
         accessTokenProvider = accessTokenProvider,
         passwordVerifier = passwordVerifier,
         rollingPaperAttachmentService = rollingPaperAttachmentService,
+        fileUrlResolver = FileUrlResolver(
+            s3Properties = S3Properties(bucket = "botem-test", region = "ap-northeast-2"),
+            properties = FileDeliveryProperties(
+                cloudfront = FileDeliveryProperties.CloudFront(domain = "files.botem.test"),
+            ),
+            s3Presigner = mock(S3Presigner::class.java),
+            clock = Clock.systemUTC(),
+        ),
         clock = Clock.fixed(Instant.parse("2026-11-18T03:00:00Z"), ZoneId.of("Asia/Seoul")),
     )
 
@@ -170,6 +182,36 @@ class GuestContributionServiceTest {
         assertEquals(VOICE_URL, response.voiceUrl)
         assertEquals(12, response.voiceDurationSeconds)
         assertEquals("생일 축하해", response.voiceTranscript)
+    }
+
+    @Test
+    fun `조회 응답의 서명 URL을 그대로 보내면 기존 파일로 처리한다`() {
+        val contribution = contribution()
+        givenToken(contribution)
+        given(rollingPaperMessageRepository.findByContributionId(CONTRIBUTION_ID)).willReturn(message())
+        val signedPhotoUrl = PHOTO_URL.replace(S3_BASE_URL, "https://files.botem.test") +
+            "?Expires=1700000000&Signature=abc~def_&Key-Pair-Id=K123TEST"
+        val presignedVoiceUrl = "$VOICE_URL?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=abc"
+
+        val response = service.update(
+            FUNDING_ID,
+            ACCESS_TOKEN,
+            UpdateGuestContributionRequest(
+                participantName = "민지",
+                message = null,
+                paperTemplateCode = "BLACK_CONFETTI",
+                photoUrl = signedPhotoUrl,
+                voiceUrl = presignedVoiceUrl,
+                voiceDurationSeconds = 12,
+            ),
+        )
+
+        verify(rollingPaperAttachmentService)
+            .validateUploadedAttachment(FUNDING_ID, RollingPaperAttachmentType.PHOTO, PHOTO_URL)
+        verify(rollingPaperAttachmentService)
+            .validateUploadedAttachment(FUNDING_ID, RollingPaperAttachmentType.VOICE, VOICE_URL)
+        assertEquals(PHOTO_URL, response.photoUrl)
+        assertEquals(VOICE_URL, response.voiceUrl)
     }
 
     @Test
@@ -567,10 +609,11 @@ class GuestContributionServiceTest {
         private const val CONTRIBUTION_ID = 31L
         private const val OTHER_CONTRIBUTION_ID = 32L
         private const val ACCESS_TOKEN = "guest-access-token"
+        private const val S3_BASE_URL = "https://botem-test.s3.ap-northeast-2.amazonaws.com"
         private const val PHOTO_URL =
-            "https://botem-test.s3.ap-northeast-2.amazonaws.com/rolling-paper/12/photo/3f2b8c1e-7a4d-4e9b-9c2a-1d5e6f7a8b9c.jpg"
+            "$S3_BASE_URL/rolling-paper/12/photo/3f2b8c1e-7a4d-4e9b-9c2a-1d5e6f7a8b9c.jpg"
         private const val VOICE_URL =
-            "https://botem-test.s3.ap-northeast-2.amazonaws.com/rolling-paper/12/voice/8a7b6c5d-4e3f-2a1b-9c8d-7e6f5a4b3c2d.m4a"
+            "$S3_BASE_URL/rolling-paper/12/voice/8a7b6c5d-4e3f-2a1b-9c8d-7e6f5a4b3c2d.m4a"
         private val NOW = LocalDateTime.of(2026, 11, 18, 12, 0)
         private val TOKEN_EXPIRES_AT = Instant.parse("2026-11-18T03:10:00Z")
     }
