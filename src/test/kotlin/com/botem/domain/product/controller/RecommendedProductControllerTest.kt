@@ -1,5 +1,6 @@
 package com.botem.domain.product.controller
 
+import com.botem.domain.product.dto.response.RecommendedProductPageResponse
 import com.botem.domain.product.dto.response.RecommendedProductResponse
 import com.botem.domain.product.entity.ProductCategory
 import com.botem.domain.product.entity.RecommendedProductStatus
@@ -28,20 +29,33 @@ class RecommendedProductControllerTest {
 
     @Test
     fun `카테고리로 추천 상품 목록을 조회한다`() {
-        given(recommendedProductService.getRecommendedProducts(USER_ID, ProductCategory.EARPHONE_HEADPHONE))
-            .willReturn(listOf(productResponse()))
+        given(recommendedProductService.getRecommendedProducts(USER_ID, ProductCategory.EARPHONE_HEADPHONE, 1, 10))
+            .willReturn(
+                RecommendedProductPageResponse(
+                    content = listOf(productResponse()),
+                    page = 1,
+                    size = 10,
+                    totalElements = 11L,
+                    hasNext = false,
+                ),
+            )
 
         mockMvc.perform(
             get("/api/recommended-products")
                 .param("category", "EARPHONE_HEADPHONE")
+                .param("page", "1")
                 .with(authentication(UsernamePasswordAuthenticationToken(USER_ID, null, emptyList()))),
         )
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.data[0].id").value(PRODUCT_ID))
-            .andExpect(jsonPath("$.data[0].category").value("EARPHONE_HEADPHONE"))
-            .andExpect(jsonPath("$.data[0].wishId").value(WISH_ID))
-            .andExpect(jsonPath("$.data[0].fundingId").value(FUNDING_ID))
-            .andExpect(jsonPath("$.data[0].deadline").value("2026-12-10T23:59:59"))
+            .andExpect(jsonPath("$.data.content[0].id").value(PRODUCT_ID))
+            .andExpect(jsonPath("$.data.content[0].category").value("EARPHONE_HEADPHONE"))
+            .andExpect(jsonPath("$.data.content[0].wishId").value(WISH_ID))
+            .andExpect(jsonPath("$.data.content[0].fundingId").value(FUNDING_ID))
+            .andExpect(jsonPath("$.data.content[0].deadline").value("2026-12-10T23:59:59"))
+            .andExpect(jsonPath("$.data.page").value(1))
+            .andExpect(jsonPath("$.data.size").value(10))
+            .andExpect(jsonPath("$.data.totalElements").value(11))
+            .andExpect(jsonPath("$.data.hasNext").value(false))
     }
 
     @Test

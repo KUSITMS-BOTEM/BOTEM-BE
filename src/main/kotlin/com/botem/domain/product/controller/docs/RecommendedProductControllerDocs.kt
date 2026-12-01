@@ -1,5 +1,6 @@
 package com.botem.domain.product.controller.docs
 
+import com.botem.domain.product.dto.response.RecommendedProductPageResponse
 import com.botem.domain.product.dto.response.RecommendedProductResponse
 import com.botem.domain.product.entity.ProductCategory
 import com.botem.global.response.ApiResponse
@@ -17,8 +18,10 @@ interface RecommendedProductControllerDocs {
     @Operation(
         summary = "추천 선물 목록 조회",
         description = """
-            위시 추가 화면의 추천 선물 카드를 노출 순서대로 조회합니다.
+            위시 추가 화면의 추천 선물 카드를 노출 순서대로 페이지 단위로 조회합니다.
             category를 생략하면 전체 카테고리를 조회하며, 판매 종료된 상품은 제외됩니다.
+            page는 0부터 시작하며 기본값은 0, size는 기본 10개이고 최대 20개입니다.
+            hasNext가 true이면 page를 1 올려 다음 상품을 조회합니다. totalElements는 조건에 맞는 전체 상품 수입니다.
             wishId는 내 위시에 담은 상품이면 그 위시 ID, 아니면 null입니다.
             fundingId는 그 위시로 내가 연 펀딩이 완료·취소 전이면 그 펀딩 ID, 아니면 null입니다.
             친구가 나에게 연 서프라이즈 펀딩은 드러나지 않도록 fundingId에 반영하지 않습니다.
@@ -36,15 +39,24 @@ interface RecommendedProductControllerDocs {
         ),
         SwaggerApiResponse(
             responseCode = "400",
-            description = "잘못된 카테고리",
-            content = [Content(examples = [ExampleObject(value = INVALID_CATEGORY_EXAMPLE)])],
+            description = "잘못된 카테고리 또는 페이지 요청",
+            content = [
+                Content(
+                    examples = [
+                        ExampleObject(name = "잘못된 카테고리", value = INVALID_CATEGORY_EXAMPLE),
+                        ExampleObject(name = "잘못된 페이지 요청", value = INVALID_PAGE_EXAMPLE),
+                    ],
+                ),
+            ],
         ),
         SwaggerApiResponse(responseCode = "401", description = "인증 실패"),
     )
     fun getRecommendedProducts(
         @Parameter(hidden = true) userId: Long,
         @Parameter(description = "카테고리 (생략 시 전체)") category: ProductCategory?,
-    ): ApiResponse<List<RecommendedProductResponse>>
+        @Parameter(description = "페이지 번호 (0부터 시작)") page: Int,
+        @Parameter(description = "페이지 크기 (1~20)") size: Int,
+    ): ApiResponse<RecommendedProductPageResponse>
 
     @Operation(
         summary = "추천 선물 상세 조회",
@@ -83,22 +95,28 @@ interface RecommendedProductControllerDocs {
         private const val LIST_RESPONSE_EXAMPLE = """
             {
               "success": true,
-              "data": [
-                {
-                  "id": 1,
-                  "name": "에어팟 프로 3",
-                  "imageUrl": "https://example.com/airpods.jpg",
-                  "price": 350000,
-                  "sellerName": "Apple 공식 브랜드관",
-                  "productUrl": "https://link.coupang.com/a/example",
-                  "category": "EARPHONE_HEADPHONE",
-                  "status": "ON_SALE",
-                  "wishId": 21,
-                  "fundingId": null,
-                  "fundingInProgress": false,
-                  "deadline": null
-                }
-              ],
+              "data": {
+                "content": [
+                  {
+                    "id": 1,
+                    "name": "에어팟 프로 3",
+                    "imageUrl": "https://example.com/airpods.jpg",
+                    "price": 350000,
+                    "sellerName": "Apple 공식 브랜드관",
+                    "productUrl": "https://link.coupang.com/a/example",
+                    "category": "EARPHONE_HEADPHONE",
+                    "status": "ON_SALE",
+                    "wishId": 21,
+                    "fundingId": null,
+                    "fundingInProgress": false,
+                    "deadline": null
+                  }
+                ],
+                "page": 0,
+                "size": 10,
+                "totalElements": 14,
+                "hasNext": true
+              },
               "error": null
             }
         """
@@ -132,6 +150,18 @@ interface RecommendedProductControllerDocs {
                 "code": "COMMON_001",
                 "message": "입력값이 올바르지 않습니다.",
                 "detail": "category: 올바르지 않은 값입니다"
+              }
+            }
+        """
+
+        private const val INVALID_PAGE_EXAMPLE = """
+            {
+              "success": false,
+              "data": null,
+              "error": {
+                "code": "COMMON_001",
+                "message": "입력값이 올바르지 않습니다.",
+                "detail": "page는 0 이상, size는 1 이상 20 이하여야 합니다."
               }
             }
         """

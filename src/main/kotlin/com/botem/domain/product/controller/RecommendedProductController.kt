@@ -1,6 +1,7 @@
 package com.botem.domain.product.controller
 
 import com.botem.domain.product.controller.docs.RecommendedProductControllerDocs
+import com.botem.domain.product.dto.response.RecommendedProductPageResponse
 import com.botem.domain.product.dto.response.RecommendedProductResponse
 import com.botem.domain.product.entity.ProductCategory
 import com.botem.domain.product.service.RecommendedProductService
@@ -22,8 +23,10 @@ class RecommendedProductController(
     override fun getRecommendedProducts(
         @AuthenticationPrincipal userId: Long,
         @RequestParam(required = false) category: ProductCategory?,
-    ): ApiResponse<List<RecommendedProductResponse>> =
-        ApiResponse.success(recommendedProductService.getRecommendedProducts(userId, category))
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "10") size: Int,
+    ): ApiResponse<RecommendedProductPageResponse> =
+        ApiResponse.success(recommendedProductService.getRecommendedProducts(userId, category, page, size))
 
     @GetMapping("/{productId}")
     override fun getRecommendedProduct(
