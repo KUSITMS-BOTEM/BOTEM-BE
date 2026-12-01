@@ -1,0 +1,3 @@
+# envs/prod/backend.hcl, envs/lab/backend.hcl로 복사해 쓴다 (커밋하지 않는다)
+# 값은 bootstrap의 output: terraform -chdir=infrastructure/bootstrap output -raw state_bucket
+bucket = "botem-terraform-state-<ACCOUNT_ID>"

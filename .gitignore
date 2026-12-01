@@ -34,6 +34,14 @@ Thumbs.db
 src/main/resources/application-local.yaml
 docker-compose.yml
 
+# Terraform: State·변수·backend 설정에는 계정 정보와 리소스 속성이 담긴다. 공급자 잠금 파일(.terraform.lock.hcl)은 커밋한다
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+backend.hcl
+
 # 부하 테스트 시드에서 뽑는 ID (loadtest/fixtures.sql)
 loadtest/k6/fixtures.json
 loadtest/k6/*-summary.md
