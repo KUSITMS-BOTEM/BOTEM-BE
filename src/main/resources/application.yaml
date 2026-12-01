@@ -9,8 +9,18 @@ spring:
       read-timeout: 5s
   # 요청이 끝날 때까지 DB 커넥션을 붙잡지 않도록 끈다. 엔티티는 연관관계 없이 ID로 참조하고
   # 서비스 트랜잭션 안에서 DTO로 바꿔 반환하므로 컨트롤러·직렬화 단계의 지연 로딩이 없다
+  # 트랜잭션마다 오가던 SET autocommit 두 번을 없앤다. 커넥션을 처음부터 auto-commit 꺼진 상태로 두고,
+  # Hibernate에 그 사실을 알려 트랜잭션 시작·종료 때 다시 바꾸지 않게 한다 (#326).
+  # 모든 쓰기가 서비스·저장소 트랜잭션 안에서만 일어나므로 커밋이 빠지는 경로는 없다
+  datasource:
+    hikari:
+      auto-commit: false
   jpa:
     open-in-view: false
+    properties:
+      hibernate:
+        connection:
+          provider_disables_autocommit: true
   # 서버를 여러 대로 늘려도 요청 횟수 제한과 회원 상태 캐시를 함께 쓰도록 Redis에 둔다 (#282).
   # Redis가 느리거나 죽어도 요청이 묶이지 않게 짧게 기다리고, 실패하면 제한은 통과·캐시는 DB 조회로 대신한다
   data:
