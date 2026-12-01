@@ -118,7 +118,7 @@ class ContributionThankCardServiceTest {
         val cancelled = contribution().withId(CONTRIBUTION_ID + 1).also { it.cancel() }
         given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(funding))
         given(contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(FUNDING_ID, ContributionStatus.CANCELLED))
-            .willReturn(listOf(organizerContribution, cancelled))
+            .willReturn(listOf(organizerContribution))
         given(rollingPaperMessageRepository.findAllByContributionIdIn(listOf(CONTRIBUTION_ID))).willReturn(
             listOf(RollingPaperMessage(CONTRIBUTION_ID, "축하해!", "LIME", photoUrl = "https://image.example.com/photo.jpg")),
         )

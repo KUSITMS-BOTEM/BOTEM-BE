@@ -307,7 +307,7 @@ class FundingDetailServiceTest {
 
     private fun givenContributions(vararg contributions: Contribution) {
         given(contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(FUNDING_ID, ContributionStatus.CANCELLED))
-            .willReturn(contributions.toList())
+            .willReturn(contributions.filter { it.status != ContributionStatus.CANCELLED })
         given(userRepository.findAllById(anyIterable())).willReturn(emptyList())
     }
 
