@@ -40,11 +40,8 @@ class FundingProductChangeService(
                 }
             }
 
-            FundingType.SURPRISE -> {
-                if (funding.recipientId != userId) {
-                    throw BusinessException(FundingErrorCode.SURPRISE_RECIPIENT_ONLY)
-                }
-            }
+            // 공개 전이거나 받는 사람이 아니면 진행 중이어도 상품을 바꿀 수 없다
+            FundingType.SURPRISE -> funding.validateSurpriseRevealAccess(userId, LocalDateTime.now(clock))
         }
 
         val changedAt = LocalDateTime.now(clock)

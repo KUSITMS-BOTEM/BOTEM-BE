@@ -33,7 +33,7 @@ class GiftChoiceService(
 
             FundingType.SURPRISE -> {
                 if (funding.recipientId != userId) {
-                    throw BusinessException(FundingErrorCode.SURPRISE_RECIPIENT_ONLY)
+                    throw BusinessException(FundingErrorCode.SURPRISE_REVEAL_NOT_AVAILABLE)
                 }
                 if (funding.status !in SURPRISE_GIFT_CHOOSABLE_STATUSES) {
                     throw BusinessException(FundingErrorCode.GIFT_CHOICE_NOT_AVAILABLE)
