@@ -6,6 +6,11 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      # 읽기 전용 트랜잭션마다 오가던 SET SESSION TRANSACTION READ ONLY/WRITE 두 번을 없앤다 (#326).
+      # 읽기 전용 트랜잭션은 Hibernate가 flush하지 않으므로 엔티티 변경이 DB에 쓰이지 않는다. 다만 MySQL이 쓰기를 막아 주지는 않는다
+      data-source-properties:
+        readOnlyPropagatesToServer: false
   jpa:
     hibernate:
       ddl-auto: validate
