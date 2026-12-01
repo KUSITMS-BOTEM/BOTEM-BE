@@ -16,6 +16,7 @@ import com.botem.domain.wish.entity.Wish
 import com.botem.domain.wish.repository.WishRepository
 import com.botem.global.config.JpaAuditingConfig
 import com.botem.global.exception.BusinessException
+import com.botem.global.exception.CommonErrorCode
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
@@ -57,12 +58,37 @@ class RecommendedProductServiceTest {
 
         assertEquals(
             listOf("에어팟 프로 3", "다이슨 에어랩", "소니 WH-1000XM6"),
-            recommendedProductService.getRecommendedProducts(USER_ID, null).map { it.name },
+            recommendedProductService.getRecommendedProducts(USER_ID, null, 0, 10).content.map { it.name },
         )
         assertEquals(
             listOf("에어팟 프로 3", "소니 WH-1000XM6"),
-            recommendedProductService.getRecommendedProducts(USER_ID, ProductCategory.EARPHONE_HEADPHONE).map { it.name },
+            recommendedProductService.getRecommendedProducts(USER_ID, ProductCategory.EARPHONE_HEADPHONE, 0, 10)
+                .content.map { it.name },
         )
+    }
+
+    @Test
+    fun `목록은 노출 순서를 유지하며 페이지 단위로 나눠 조회한다`() {
+        (1..3).forEach { save("상품 $it", ProductCategory.EARPHONE_HEADPHONE, displayOrder = it) }
+
+        val first = recommendedProductService.getRecommendedProducts(USER_ID, null, 0, 2)
+        val last = recommendedProductService.getRecommendedProducts(USER_ID, null, 1, 2)
+
+        assertEquals(listOf("상품 1", "상품 2"), first.content.map { it.name })
+        assertEquals(3L, first.totalElements)
+        assertTrue(first.hasNext)
+        assertEquals(listOf("상품 3"), last.content.map { it.name })
+        assertFalse(last.hasNext)
+    }
+
+    @Test
+    fun `페이지 번호가 음수이거나 크기가 범위를 벗어나면 예외가 발생한다`() {
+        listOf(-1 to 10, 0 to 0, 0 to 21).forEach { (page, size) ->
+            val exception = assertFailsWith<BusinessException> {
+                recommendedProductService.getRecommendedProducts(USER_ID, null, page, size)
+            }
+            assertEquals(CommonErrorCode.INVALID_INPUT_VALUE, exception.errorCode)
+        }
     }
 
     @Test
@@ -94,7 +120,7 @@ class RecommendedProductServiceTest {
         val funding = saveFunding(ownerId = USER_ID, sourceWishId = fundingWish.id)
         saveWish(OTHER_USER_ID, notInWish)
 
-        val responses = recommendedProductService.getRecommendedProducts(USER_ID, null).associateBy { it.id }
+        val responses = recommendedProductService.getRecommendedProducts(USER_ID, null, 0, 10).content.associateBy { it.id }
 
         assertNull(responses.getValue(notInWish.id).wishId)
         assertNull(responses.getValue(notInWish.id).fundingId)
