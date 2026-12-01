@@ -43,7 +43,9 @@ BOTEM 백엔드의 백업·복구, 파일 보안, DB 성능, 이벤트 전달 �
 - 두 환경은 Terraform State, VPC, IAM Role, S3 버킷, SQS 큐, 시크릿을 모두 따로 쓴다. lab이 운영 리소스에 쓸 수 있는 권한은 없다.
 - lab이 운영과 공유하는 것은 **ECR 이미지 읽기(pull)** 하나다. 같은 이미지를 띄워야 비교가 공정하다.
 - 모든 리소스에 `Project=botem`, `Environment=prod|lab`, `ManagedBy=terraform` 태그를 붙인다. 비용을 환경별로 나눠 보기 위해서다.
-- lab 비용 안전장치: AWS Budgets 월 예산 알림(예산 2개까지 무료)을 lab 태그 기준으로 둔다 🔒. 테스트가 끝나면 `terraform destroy` 후 `aws resourcegroupstaggingapi get-resources --tag-filters Key=Environment,Values=lab`로 남은 리소스가 없는지 확인한다.
+- lab 비용 안전장치: AWS Budgets 월 예산 알림(예산 2개까지 무료)을 lab 태그 기준으로 둔다 🔒. 테스트가 끝나면
+  - 태그로 Budgets를 거르려면 `Environment` 태그를 **비용 할당 태그로 먼저 활성화**해야 한다 🔒. 활성화는 태그가 붙은 리소스가 한 번 생긴 뒤에 할 수 있고, 반영까지 최대 24시간 걸린다. 그래서 State 버킷(Phase 5a)에 태그를 붙여 만든 직후 활성화하고, `aws ce list-cost-allocation-tags --tag-keys Environment`에서 `Active`인지 확인한 뒤 lab을 만든다.
+  - 테스트가 끝나면 `terraform destroy` 후 `aws resourcegroupstaggingapi get-resources --tag-filters Key=Environment,Values=lab`로 남은 리소스가 없는지 확인한다.
 
 ### 1.2 승인 절차
 
@@ -214,7 +216,13 @@ aws ce get-cost-and-usage --time-period Start=2026-11-01,End=2026-12-01 \
 
 **7) 대응 및 복구**
 - 데이터 손상: 손상 직전 시각으로 PITR → 새 인스턴스에서 검증 → 필요한 행만 옮기거나 전체 전환.
-- 마이그레이션 사고: 배포 전 스냅샷 복원 → 이전 이미지로 재배포.
+- 마이그레이션 사고: **스냅샷 이후에도 기존 서버가 보탬·입금 확인을 계속 기록한다.** 스냅샷 복원본으로 그냥 전환하면 그 기록이 사라지므로 아래 순서를 따른다.
+  1. 우선 순위는 **수정 마이그레이션(fix-forward)** 이다. 기존 DB를 그대로 두고 새 마이그레이션으로 고친다. 데이터가 실제로 손상된 경우에만 복원으로 넘어간다.
+  2. 복원이 필요하면 먼저 쓰기를 멈춘다(Nginx 점검 응답 또는 앱 중지). 멈춘 시각을 T_stop으로 기록한다.
+  3. 스냅샷(시각 T_snap)을 새 인스턴스로 복원한다. 손상 시각을 알면 그 직전으로 PITR한다.
+  4. 기존 DB에서 T_snap ~ T_stop 사이에 생기거나 바뀐 행을 뽑는다. 대상은 금액·상태 테이블(보탬, 입금 확인, 펀딩 상태, 선물 인증 등)이다. 테이블별 `created_at`·`updated_at` 유무는 런북 작성 때 확인하고, 없는 테이블은 기본 키 범위로 비교한다.
+  5. 뽑은 행이 손상과 무관한지 확인하고 복원본에 반영한다. 반영 전후로 검증 쿼리(펀딩별 확정 금액 합계 등)를 대조한다.
+  6. `DB_URL`을 복원본으로 바꾸고 이전 이미지로 재배포한 뒤 쓰기를 다시 연다. 기존 DB는 정리하지 않고 보존한다.
 - 스냅샷 단계 실패: 배포를 멈춘다(스냅샷 없이 마이그레이션하지 않는다). 수동 스냅샷 후 재실행.
 
 **8) 성능 비교**: 해당 없음. 대신 **복구 리허설 소요 시간과 실제 RPO**를 측정한다 🔒. 방법: 운영 스냅샷 → 임시 인스턴스 복원(운영과 다른 이름·보안 그룹, 외부 접근 없음) → 로컬 앱 연결 → 검증 쿼리 → 소요 시간 기록 → 즉시 삭제. [측정 후 기입]
@@ -257,7 +265,10 @@ aws ce get-cost-and-usage --time-period Start=2026-11-01,End=2026-12-01 \
 - 앱
   - `FileUrlResolver`: 저장된 URL이 `publicBaseUrl`로 시작하면 키를 뽑아, 공개 경로는 CloudFront URL로, 비공개 경로는 Signed URL(만료 1시간, FE와 확인)로 바꾼다. **DB는 바꾸지 않는다.**
   - 서명은 권한 검사를 통과한 응답에서만 만든다(기존 메시지·인증 조회 권한 로직 재사용).
-  - 설정 `file-delivery.mode = s3 | cloudfront`(기본 `s3`)로 즉시 되돌릴 수 있게 한다.
+  - 설정 `file-delivery.mode`로 전송 방식을 고른다.
+    - `s3`: 지금 방식(공개 S3 URL). **버킷 공개 차단 전에만** 쓴다.
+    - `presigned`: 모든 파일을 S3 Presigned GET으로 내려준다. 비공개 경로는 권한 확인 후에만 발급한다. 공개 차단 후 롤백 경로다.
+    - `cloudfront`: 공개 경로는 CloudFront URL, 비공개 경로는 Signed URL.
   - 서명은 AWS SDK `cloudfront` 모듈의 `CloudFrontUtilities`를 쓴다(의존성 1개 추가). 개인 키는 Secrets → `.env`.
 - 업로드는 지금처럼 Presigned PUT. OAC는 읽기 경로만 바꾼다.
 - 적용 순서: CloudFront 생성 → 앱 배포(`cloudfront` 모드) → 실제 화면 확인 → **마지막에** 버킷 공개 읽기 차단 🔒.
@@ -269,7 +280,9 @@ aws ce get-cost-and-usage --time-period Start=2026-11-01,End=2026-12-01 \
 - CORS 정책 누락으로 FE의 음성·캔버스 사용 실패.
 
 **7) 대응 및 복구**
-- 모드를 `s3`로 바꿔 재배포 → 응답 URL이 S3 직접 URL로 돌아간다. 버킷 정책은 변경 전 정책을 백업해 두고 되돌린다.
+- 공개 차단 **전**에 문제가 생기면: 모드를 `s3`로 바꿔 재배포한다. 버킷 정책은 아직 바꾸지 않았으므로 되돌릴 것이 없다.
+- 공개 차단 **후**에 문제가 생기면: 모드를 `presigned`로 바꿔 재배포한다. **변경 전 공개 정책은 복원하지 않는다.** 복원하면 롤링페이퍼·선물 인증 파일이 다시 공개되기 때문이다. 변경 전 정책 백업은 기록용으로만 둔다.
+- `presigned` 모드도 동작하지 않는 상황(S3 서명 자체 장애 등)이면, 공개 정책을 되살리지 않고 비공개 파일 응답 필드를 일시적으로 비워 내려준다(파일 열람만 일시 중단). 프로필은 기본 이미지로 표시된다.
 - 키 교체: 키 그룹에 새 키 추가 → 앱 키 ID 교체 → 이전 키 제거 순서로 겹치게 바꾼다.
 
 **8) 성능 비교** [측정 후 기입]
@@ -339,16 +352,17 @@ aws ce get-cost-and-usage --time-period Start=2026-11-01,End=2026-12-01 \
 **4) 선택 근거**: 학습 목적(큐, DLQ, 멱등성)을 만족하는 가장 작은 관리형 구성이 C다. 순서가 필요 없는 정리 작업이라 FIFO 대신 Standard를 쓰고, 중복은 멱등 처리로 해결한다. 현재 규모에서는 B로 충분하다는 판단을 11)에 남긴다.
 
 **5) 구현 및 설정**
-- **`outbox_events`** (Flyway V41): `id`, `event_id`(UUID, 유니크), `event_type`, `aggregate_id`, `payload`(JSON, 식별자만), `status`(PENDING·PUBLISHED·FAILED), `attempt_count`, `next_attempt_at`, `last_error`(잘라서), `created_at`, `published_at`. 인덱스 `(status, next_attempt_at)`.
+- **`outbox_events`** (Flyway V41): `id`, `event_id`(UUID, 유니크), `event_type`, `aggregate_id`, `payload`(JSON, 식별자만), `status`(PENDING·PUBLISHED·COMPLETED·FAILED), `attempt_count`, `next_attempt_at`, `last_error`(잘라서), `created_at`, `published_at`. 인덱스 `(status, next_attempt_at)`.
 - **저장**: 탈퇴 트랜잭션 안에서 Outbox 행을 함께 저장한다. 기존 `@Async` 리스너는 제거한다.
-- **발행기(Relay)**: `@Scheduled` 5초, `SELECT … FOR UPDATE SKIP LOCKED`로 50건씩 가져와 SQS `SendMessageBatch` → 성공한 행만 PUBLISHED. 실패 시 지수 백오프, 최대 시도 초과 시 FAILED + Discord 알림. Blue/Green 겹침·다중 인스턴스에서도 SKIP LOCKED로 중복 발행을 줄인다.
+- **발행기(Relay)**: `@Scheduled` 5초, `SELECT … FOR UPDATE SKIP LOCKED`로 50건씩 가져와 **10건씩 나눠** SQS `SendMessageBatch`로 보낸다(요청당 최대 10건). 응답의 `Successful` 항목에 해당하는 행만 PUBLISHED로 바꾸고, `Failed` 항목은 PENDING으로 두고 재시도한다. 실패 시 지수 백오프, 최대 시도 초과 시 FAILED + Discord 알림. Blue/Green 겹침·다중 인스턴스에서도 SKIP LOCKED로 중복 발행을 줄인다.
 - **소비자**: 같은 앱 안의 long polling(20초) 루프. AWS SDK v2 `sqs` 모듈을 직접 사용한다(Spring Cloud AWS의 Boot 4 지원이 확인되지 않아 의존성을 늘리지 않는다).
   - 처리 성공 시에만 `DeleteMessage`. 실패하면 삭제하지 않아 가시성 타임아웃 후 다시 받는다.
-  - **멱등성**: `processed_events(event_id PK, processed_at)` 테이블. 처리 전 존재하면 건너뛰고 삭제만 한다. S3 prefix 삭제 자체도 여러 번 실행해도 결과가 같다.
-- **SQS 설정**: Standard Queue, 가시성 타임아웃 = 처리 최대 시간 × 6, `maxReceiveCount` 5 → DLQ, DLQ 보존 14일, SSE 암호화. DLQ 재처리는 수동 redrive.
+  - **처리 완료 기록과 멱등성**: 처리에 성공하면 같은 DB의 Outbox 행을 COMPLETED로 바꾼 뒤 메시지를 삭제한다. 받은 메시지의 `event_id` 행이 이미 COMPLETED면 처리하지 않고 삭제만 한다. 소비자와 발행자가 같은 앱·같은 DB라 별도 처리 기록 테이블을 두지 않는다. S3 prefix 삭제 자체도 여러 번 실행해도 결과가 같다.
+  - **미완료 재발행**: PUBLISHED가 된 지 1시간이 지나도 COMPLETED가 아닌 행은 발행기가 다시 보낸다. 큐에서 만료됐거나 잃어버린 메시지도 이 경로로 복구된다. 중복은 위 멱등 처리로 거른다.
+- **SQS 설정**: Standard Queue, **메인 큐 보존 기간 14일(최대값, 기본 4일을 쓰지 않는다)**, 가시성 타임아웃 = 처리 최대 시간 × 6, `maxReceiveCount` 5 → DLQ, DLQ 보존 14일, SSE 암호화. DLQ 재처리는 수동 redrive.
 - **IAM**: 앱 Role에 해당 큐 ARN의 `SendMessage`, `ReceiveMessage`, `DeleteMessage`, `GetQueueAttributes`, `ChangeMessageVisibility`만 🔒
 - **설정 플래그** `outbox.publisher = sqs | none`. 큐 장애 시 Outbox에 쌓이기만 하고 유실되지 않는다.
-- **보존**: PUBLISHED Outbox 행과 `processed_events`는 7일 뒤 삭제.
+- **보존**: **COMPLETED 행만** 14일 뒤 삭제한다(SQS 보존 기간 이상). PENDING·PUBLISHED·FAILED 행은 자동 삭제하지 않는다. 소비가 확인되기 전에는 재발행 근거가 남아 있어야 하기 때문이다.
 
 **6) 장애 시나리오**
 - 탈퇴 트랜잭션 롤백 → 이벤트가 생기면 안 됨
@@ -358,13 +372,13 @@ aws ce get-cost-and-usage --time-period Start=2026-11-01,End=2026-12-01 \
 - S3 계속 실패(독성 메시지) → DLQ 이동
 - SQS·IAM 장애 → 발행 실패 누적
 
-**7) 대응 및 복구**: 중복은 `processed_events`로 거른다. PENDING·FAILED 적체는 Grafana 알림으로 확인하고, 원인 해결 후 FAILED를 PENDING으로 되돌리는 관리 절차(SQL)를 런북에 둔다. DLQ는 원인 확인 후 `start-message-move-task`로 원래 큐에 되돌린다.
+**7) 대응 및 복구**: 중복은 Outbox COMPLETED 확인으로 거른다. 소비자가 오래 멈춰 메시지가 만료돼도 PUBLISHED 행이 남아 있어 재발행된다. PENDING·PUBLISHED 장기 체류·FAILED 적체는 Grafana 알림으로 확인하고, 원인 해결 후 FAILED를 PENDING으로 되돌리는 관리 절차(SQL)를 런북에 둔다. DLQ는 원인 확인 후 `start-message-move-task`로 원래 큐에 되돌린다.
 
 **8) 성능 비교** [측정 후 기입]: 이 기술의 목적은 속도가 아니라 신뢰성이다. 지표는 탈퇴 API 응답 시간 전후, 이벤트 생성 → 처리 완료 지연 p95, 장애 주입 시 유실 건수(목표 0), 중복 처리 건수.
 
 **9) 비용** [추정]: SQS 월 100만 요청 프리 티어. 소비자 long polling 1개가 20초마다 요청하면 월 약 13만 건이라 프리 티어 안이다.
 
-**10) 트레이드오프**: 이벤트 하나에 테이블 2개, 스케줄러, 큐, IAM, 모니터링이 생긴다. 처리 결과가 비동기라 즉시 확인할 수 없다. LocalStack 테스트 의존성이 추가된다.
+**10) 트레이드오프**: 이벤트 하나에 Outbox 테이블, 발행 스케줄러(재발행 포함), 큐, IAM, 모니터링이 생긴다. 처리 결과가 비동기라 즉시 확인할 수 없다. LocalStack 테스트 의존성이 추가된다.
 
 **11) 상시 적용 판단**: **Outbox는 유용, SQS는 현재 규모에서 불필요.** 소비자가 같은 앱이고 이벤트가 하루 몇 건이라 B(DB 폴링)로 충분하다. SQS는 이벤트 종류·소비자가 늘 때 의미가 있다고 기록한다.
 
@@ -437,9 +451,19 @@ infrastructure/
 **4) 선택 근거**: 지금 구조(EC2 + Docker 이미지)를 거의 그대로 옮길 수 있다. HTTPS 종료를 ACM이 맡아 Certbot이 필요 없다.
 
 **5) 구현 및 설정**
-- 네트워크: 2 AZ. ALB는 퍼블릭 서브넷, 앱·RDS·ElastiCache는 프라이빗 서브넷.
-  - NAT Gateway는 비용이 커서 두지 않는다. 앱 인스턴스는 **VPC 엔드포인트**(ECR API·DKR, S3 Gateway, SSM, SQS, CloudWatch Logs)로 AWS에 접근한다. 카카오 API 같은 외부 호출은 lab 부하 시나리오에서 제외한다.
-  - 엔드포인트 비용이 NAT보다 큰지 생성 전에 다시 계산한다 [추정 재확인].
+- 네트워크: 2 AZ. RDS·ElastiCache는 프라이빗 서브넷.
+  - 앱은 Alloy로 Grafana Cloud에 지표·로그를 보내야 해서 **인터넷 송신 경로가 필요하다.** VPC 엔드포인트는 AWS 서비스에만 연결되므로 이것만으로는 안 된다.
+  - 송신 경로 대안 비교
+
+    | 대안 | 시간당 [추정] | 문제 |
+    |---|---|---|
+    | AZ마다 NAT Gateway | 약 $0.059 × 2 + 처리 데이터 | 비용이 가장 큼 |
+    | NAT Gateway 1개 | 약 $0.059 + 처리 데이터 | NAT가 있는 AZ를 끊으면(F2) 다른 AZ의 송신도 끊겨 결과가 왜곡됨 |
+    | **앱 인스턴스를 퍼블릭 서브넷에 두고 퍼블릭 IPv4 부여** | 인스턴스당 약 $0.005 | 인스턴스가 인터넷 주소를 가짐 |
+
+  - **선택: 앱 인스턴스는 퍼블릭 서브넷 + 퍼블릭 IPv4.** 보안 그룹 인바운드는 ALB 보안 그룹에서 오는 8080만 허용하고, SSH는 열지 않는다(접속은 SSM Session Manager). AZ 장애 실험과도 충돌하지 않는다.
+  - 운영 권장 구조(프라이빗 서브넷 + NAT)와 다르다는 점을 기록 문서 10) 트레이드오프에 남긴다.
+  - S3 Gateway 엔드포인트(무료)만 두고, 인터페이스 엔드포인트는 두지 않는다.
 - ALB: HTTPS 443(ACM, `lab.botem.me`) + HTTP→HTTPS 리다이렉트. 대상 그룹 헬스 체크 `/actuator/health`, Deregistration Delay 35초(앱 graceful shutdown 30초보다 길게).
 - ASG: Launch Template(Amazon Linux 2023, 운영과 같은 계열 인스턴스 타입), user data로 SSM에서 환경 변수를 받아 ECR 이미지 실행. 최소 2 / 원하는 2 / 최대 4, 대상 추적 정책(CPU 60%), ELB 헬스 체크.
 - 배포: ASG Instance Refresh(최소 정상 비율 100%)로 무중단 교체를 검증한다. 운영의 Blue/Green 스크립트는 바꾸지 않는다.
@@ -460,8 +484,8 @@ infrastructure/
 |---|---|
 | ALB 고정 | 약 $0.0225 + LCU 사용량 |
 | EC2 t3.small × 2 | 약 $0.052 |
-| VPC 인터페이스 엔드포인트 | 개당 AZ당 약 $0.013 (5개 × 2 AZ면 약 $0.13) |
-| 퍼블릭 IPv4 | 개당 약 $0.005 |
+| 퍼블릭 IPv4 (ALB 2개 + 앱 인스턴스) | 개당 약 $0.005 |
+| S3 Gateway 엔드포인트 | 무료 |
 
 ACM 공개 인증서는 무료.
 
@@ -646,7 +670,7 @@ flowchart LR
 | | CloudFront·SQS | 월 | 프리 티어 안이면 0원 |
 | | Terraform State 버킷 | 월 | 거의 0원 |
 | 일회성 | 복구 리허설 임시 RDS | 1~2시간 | 운영 클래스 시간당 단가 × 시간 |
-| lab (켜 둔 시간만) | ALB, EC2 2~4대, VPC 엔드포인트, IPv4 | 시간당 | 약 $0.2~0.3 |
+| lab (켜 둔 시간만) | ALB, EC2 2~4대, 퍼블릭 IPv4 | 시간당 | 약 $0.1~0.15 |
 | | RDS Multi-AZ + 복제본 | 시간당 | 운영 클래스 확인 후 계산 (단일 AZ의 약 3배) |
 | | ElastiCache 2노드 | 시간당 | 약 $0.05 내외 |
 | | k6 부하 발생기 | 시간당 | 인스턴스 타입에 따라 |
@@ -726,7 +750,9 @@ Phase마다 PR 본문과 기록 문서에 구현 내용, 변경 파일, 의사�
 | lab을 켜 둔 채 방치 | 비용 누적 | Budgets 알림, 당일 제거 원칙, 태그로 잔존 리소스 확인 |
 | auto-commit 변경으로 트랜잭션 밖 쓰기 누락 | 데이터 미반영 | 전수 확인, 쓰기 시나리오 회귀 테스트 |
 | 복제 지연으로 보탬 직후 금액이 옛 값 | 사용자 혼란 | lab에서만 사용, 기본 off, 필요한 조회 기본 인스턴스 고정 |
-| SQS 중복 전달 | 중복 처리 | `processed_events` 멱등 처리 |
+| SQS 중복 전달 | 중복 처리 | Outbox COMPLETED 확인으로 멱등 처리 |
+| 소비자 장기 중단으로 SQS 메시지 만료 | 탈퇴 정리 누락 | 보존 14일, PUBLISHED 미완료 행 재발행 |
+| 공개 차단 후 롤백하며 공개 정책 복원 | 비공개 파일 재노출 | 롤백은 `presigned` 모드로만, 공개 정책 복원 금지 |
 | ALB 뒤 클라이언트 IP 오인 | 요청 제한 무력화 또는 전원 차단 | 신뢰 프록시 설정과 테스트 |
 
 ---
