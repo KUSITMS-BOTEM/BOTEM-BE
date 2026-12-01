@@ -16,6 +16,12 @@ interface ContributionRepository : JpaRepository<Contribution, Long> {
 
     fun findAllByFundingIdOrderByCreatedAtAscIdAsc(fundingId: Long): List<Contribution>
 
+    // 상세·결과·감사카드 목록에는 취소된 보탬을 표시하지 않으므로 엔티티 로딩 전에 DB에서 제외한다.
+    fun findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(
+        fundingId: Long,
+        status: ContributionStatus,
+    ): List<Contribution>
+
     fun findByIdAndParticipantUserId(contributionId: Long, participantUserId: Long): Contribution?
 
     fun findAllByFundingIdAndStatusOrderByCreatedAtAscIdAsc(

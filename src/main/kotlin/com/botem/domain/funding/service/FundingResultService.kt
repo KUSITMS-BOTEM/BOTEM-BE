@@ -96,8 +96,10 @@ class FundingResultService(
 
     // 결과 화면에서 보탬마다 감사카드를 보내도록 취소를 뺀 모든 보탬을 참여 순서로 내려준다
     private fun contributionsOf(funding: Funding): List<FundingResultContributionResponse> {
-        val contributions = contributionRepository.findAllByFundingIdOrderByCreatedAtAscIdAsc(funding.id)
-            .filter { it.status != ContributionStatus.CANCELLED }
+        val contributions = contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(
+            funding.id,
+            ContributionStatus.CANCELLED,
+        )
         if (contributions.isEmpty()) {
             return emptyList()
         }

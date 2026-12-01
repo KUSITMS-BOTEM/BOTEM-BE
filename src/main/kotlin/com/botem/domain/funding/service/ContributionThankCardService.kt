@@ -164,8 +164,10 @@ class ContributionThankCardService(
             throw BusinessException(FundingErrorCode.SURPRISE_NOT_OPENED)
         }
 
-        val contributions = contributionRepository.findAllByFundingIdOrderByCreatedAtAscIdAsc(fundingId)
-            .filter { it.status != ContributionStatus.CANCELLED }
+        val contributions = contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(
+            fundingId,
+            ContributionStatus.CANCELLED,
+        )
         if (contributions.isEmpty()) {
             return SurpriseThankCardFriendsResponse(fundingId, emptyList())
         }

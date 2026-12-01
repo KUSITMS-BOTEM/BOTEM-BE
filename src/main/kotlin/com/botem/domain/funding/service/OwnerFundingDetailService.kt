@@ -45,8 +45,10 @@ class OwnerFundingDetailService(
             throw BusinessException(FundingErrorCode.FUNDING_OWNER_ONLY)
         }
 
-        val contributions = contributionRepository.findAllByFundingIdOrderByCreatedAtAscIdAsc(fundingId)
-            .filter { it.status != ContributionStatus.CANCELLED }
+        val contributions = contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(
+            fundingId,
+            ContributionStatus.CANCELLED,
+        )
         val confirmedAmount = contributions.sumAmount(ContributionStatus.CONFIRMED)
         val thankCardsByContributionId = if (contributions.isEmpty()) {
             emptyMap()

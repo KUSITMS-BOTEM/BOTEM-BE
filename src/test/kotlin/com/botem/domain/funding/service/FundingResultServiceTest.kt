@@ -274,8 +274,8 @@ class FundingResultServiceTest {
         val guest = contribution(id = 22L, userId = null, name = "서아", status = ContributionStatus.MESSAGE_ONLY)
         val cancelled = contribution(id = 23L, userId = null, name = "도윤", status = ContributionStatus.CANCELLED)
         given(fundingRepository.findByIdForUpdate(FUNDING_ID)).willReturn(funding)
-        given(contributionRepository.findAllByFundingIdOrderByCreatedAtAscIdAsc(FUNDING_ID))
-            .willReturn(listOf(member, guest, cancelled))
+        given(contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(FUNDING_ID, ContributionStatus.CANCELLED))
+            .willReturn(listOf(member, guest))
         given(rollingPaperMessageRepository.findAllByContributionIdIn(listOf(21L, 22L))).willReturn(
             listOf(
                 RollingPaperMessage(
