@@ -79,6 +79,7 @@ class HomeControllerTest {
                         confirmedPercentage = 55,
                         pendingPercentage = 15,
                         pendingContributionCount = 2L,
+                        deadline = LocalDateTime.of(2026, 11, 15, 23, 59, 59),
                     ),
                 ),
                 activeFundingCount = 1,
@@ -107,6 +108,7 @@ class HomeControllerTest {
             .andExpect(jsonPath("$.data.fundingCards[0].confirmedPercentage").value(55))
             .andExpect(jsonPath("$.data.fundingCards[0].pendingPercentage").value(15))
             .andExpect(jsonPath("$.data.fundingCards[0].recipientName").isEmpty)
+            .andExpect(jsonPath("$.data.fundingCards[0].deadline").value("2026-11-15T23:59:59"))
             .andExpect(jsonPath("$.data.activeFundingCount").value(1))
             .andExpect(jsonPath("$.data.canOpenFunding").value(true))
 

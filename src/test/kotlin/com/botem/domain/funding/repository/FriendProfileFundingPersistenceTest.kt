@@ -41,10 +41,11 @@ class FriendProfileFundingPersistenceTest {
         assertEquals(listOf(birthday.id, earlyClosedBirthday.id), withoutSurprise.map(Funding::id))
         assertEquals(
             setOf(
-                ProfileFundingTypeProjection(PROFILE_USER_ID, FundingType.BIRTHDAY),
-                ProfileFundingTypeProjection(PROFILE_USER_ID, FundingType.SURPRISE),
-                ProfileFundingTypeProjection(OTHER_USER_ID, FundingType.BIRTHDAY),
-                ProfileFundingTypeProjection(OTHER_USER_ID, FundingType.SURPRISE),
+                ProfileFundingTypeProjection(PROFILE_USER_ID, FundingType.BIRTHDAY, NOW.plusDays(5)),
+                ProfileFundingTypeProjection(PROFILE_USER_ID, FundingType.BIRTHDAY, NOW.plusDays(9)),
+                ProfileFundingTypeProjection(PROFILE_USER_ID, FundingType.SURPRISE, NOW.plusDays(2)),
+                ProfileFundingTypeProjection(OTHER_USER_ID, FundingType.BIRTHDAY, NOW.plusDays(6)),
+                ProfileFundingTypeProjection(OTHER_USER_ID, FundingType.SURPRISE, NOW.plusDays(4)),
             ),
             fundingRepository.findProfileFundingTypes(listOf(PROFILE_USER_ID, OTHER_USER_ID), NOW).toSet(),
         )

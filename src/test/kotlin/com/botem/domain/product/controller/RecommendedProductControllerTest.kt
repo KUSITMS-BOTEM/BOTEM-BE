@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.LocalDateTime
 
 @WebMvcTest(controllers = [RecommendedProductController::class])
 class RecommendedProductControllerTest {
@@ -40,6 +41,7 @@ class RecommendedProductControllerTest {
             .andExpect(jsonPath("$.data[0].category").value("EARPHONE_HEADPHONE"))
             .andExpect(jsonPath("$.data[0].wishId").value(WISH_ID))
             .andExpect(jsonPath("$.data[0].fundingId").value(FUNDING_ID))
+            .andExpect(jsonPath("$.data[0].deadline").value("2026-12-10T23:59:59"))
     }
 
     @Test
@@ -71,6 +73,7 @@ class RecommendedProductControllerTest {
             wishId = WISH_ID,
             fundingId = FUNDING_ID,
             fundingInProgress = true,
+            deadline = LocalDateTime.of(2026, 12, 10, 23, 59, 59),
         )
 
     @Test
