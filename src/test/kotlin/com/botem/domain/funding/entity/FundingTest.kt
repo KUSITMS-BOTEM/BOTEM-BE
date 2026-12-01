@@ -258,7 +258,7 @@ class FundingTest {
         val recipientException = assertFailsWith<BusinessException> {
             revealed.revealSurprise(userId = 3L, openedAt = OPENED_AT)
         }
-        assertEquals(FundingErrorCode.SURPRISE_RECIPIENT_ONLY, recipientException.errorCode)
+        assertEquals(FundingErrorCode.SURPRISE_REVEAL_NOT_AVAILABLE, recipientException.errorCode)
     }
 
     @Test
@@ -304,7 +304,7 @@ class FundingTest {
         val recipientException = assertFailsWith<BusinessException> {
             noRecipient.revealSurprise(userId = 2L, openedAt = OPENED_AT)
         }
-        assertEquals(FundingErrorCode.SURPRISE_RECIPIENT_ONLY, recipientException.errorCode)
+        assertEquals(FundingErrorCode.SURPRISE_REVEAL_NOT_AVAILABLE, recipientException.errorCode)
     }
 
     @Test

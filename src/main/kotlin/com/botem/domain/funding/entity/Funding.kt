@@ -361,11 +361,9 @@ class Funding(
         if (type != FundingType.SURPRISE) {
             throw BusinessException(FundingErrorCode.SURPRISE_FUNDING_REQUIRED)
         }
-        if (revealAt?.isAfter(now) != false) {
+        // 받는 사람이 아니면 공개 전과 같은 응답으로 서프라이즈 존재를 드러내지 않는다
+        if (recipientId != userId || revealAt?.isAfter(now) != false) {
             throw BusinessException(FundingErrorCode.SURPRISE_REVEAL_NOT_AVAILABLE)
-        }
-        if (recipientId != userId) {
-            throw BusinessException(FundingErrorCode.SURPRISE_RECIPIENT_ONLY)
         }
         if (status !in SURPRISE_REVEAL_VIEWABLE_STATUSES) {
             throw BusinessException(FundingErrorCode.SURPRISE_REVEAL_NOT_OPENABLE)

@@ -52,7 +52,7 @@ interface ContributionThankCardControllerDocs {
         ),
         SwaggerApiResponse(
             responseCode = "404",
-            description = "펀딩 또는 보탬 없음",
+            description = "펀딩 또는 보탬 없음, 서프라이즈 수신자가 아니거나 공개 전(FUNDING_016)",
             content = [Content(examples = [ExampleObject(value = CONTRIBUTION_NOT_FOUND_EXAMPLE)])],
         ),
         SwaggerApiResponse(
@@ -89,7 +89,7 @@ interface ContributionThankCardControllerDocs {
         ),
         SwaggerApiResponse(
             responseCode = "404",
-            description = "펀딩·보탬 없음 또는 아직 감사카드를 보내지 않음",
+            description = "펀딩·보탬 없음, 아직 감사카드를 보내지 않음, 서프라이즈 수신자가 아니거나 공개 전(FUNDING_016)",
             content = [
                 Content(
                     examples = [
@@ -137,7 +137,7 @@ interface ContributionThankCardControllerDocs {
         ),
         SwaggerApiResponse(
             responseCode = "404",
-            description = "펀딩·보탬 없음 또는 아직 감사카드를 보내지 않음",
+            description = "펀딩·보탬 없음, 아직 감사카드를 보내지 않음, 서프라이즈 수신자가 아니거나 공개 전(FUNDING_016)",
             content = [
                 Content(
                     examples = [
@@ -227,8 +227,7 @@ interface ContributionThankCardControllerDocs {
             content = [Content(examples = [ExampleObject(value = SURPRISE_FUNDING_REQUIRED_EXAMPLE)])],
         ),
         SwaggerApiResponse(responseCode = "401", description = "인증 실패"),
-        SwaggerApiResponse(responseCode = "403", description = "서프라이즈 수신자가 아님"),
-        SwaggerApiResponse(responseCode = "404", description = "펀딩 없음 또는 공개 전 서프라이즈"),
+        SwaggerApiResponse(responseCode = "404", description = "펀딩 없음, 서프라이즈 수신자가 아님(FUNDING_016) 또는 공개 전 서프라이즈(FUNDING_016)"),
         SwaggerApiResponse(responseCode = "409", description = "서프라이즈를 열기 전"),
     )
     fun getSurpriseThankCardFriends(
