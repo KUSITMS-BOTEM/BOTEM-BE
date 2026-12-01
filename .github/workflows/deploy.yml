@@ -11,6 +11,7 @@ concurrency:
 permissions:
   contents: read
   id-token: write
+  actions: read
 
 jobs:
   deploy:
@@ -46,6 +47,44 @@ jobs:
           docker build -t "$IMAGE" .
           docker push "$IMAGE"
           echo "name=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      # 직전 push가 아니라 마지막 성공 배포와 비교해, 대기 중이던 배포가 건너뛰어져도 그 사이 마이그레이션을 놓치지 않는다
+      - name: 마이그레이션 변경 확인
+        id: migration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LAST_SHA="$(gh run list --workflow deploy.yml --branch develop --status success --limit 1 --json headSha --jq '.[0].headSha // empty')"
+          if [ -n "$LAST_SHA" ] && git fetch --depth=1 origin "$LAST_SHA" \
+            && git diff --quiet "$LAST_SHA" HEAD -- src/main/resources/db/migration; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            # 비교할 배포가 없거나 비교에 실패하면 안전하게 스냅샷을 만든다
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Flyway로 바뀐 스키마는 되돌아가지 않으므로, 마이그레이션이 있는 배포는 스냅샷이 준비된 뒤에만 진행한다
+      - name: 배포 전 DB 스냅샷
+        if: steps.migration.outputs.changed == 'true'
+        timeout-minutes: 40
+        env:
+          DB_INSTANCE_ID: ${{ secrets.RDS_INSTANCE_ID }}
+        run: |
+          [ -n "$DB_INSTANCE_ID" ] || { echo "::error::RDS_INSTANCE_ID 미설정" >&2; exit 1; }
+          SNAPSHOT_ID="botem-predeploy-$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
+          aws rds create-db-snapshot --db-instance-identifier "$DB_INSTANCE_ID" \
+            --db-snapshot-identifier "$SNAPSHOT_ID" --tags Key=GitSha,Value="$GITHUB_SHA" > /dev/null
+          aws rds wait db-snapshot-available --db-snapshot-identifier "$SNAPSHOT_ID"
+          echo "::notice::배포 전 스냅샷 생성: $SNAPSHOT_ID"
+
+          # 수동 스냅샷은 자동으로 지워지지 않으므로 배포 전 스냅샷은 최근 5개만 남긴다
+          for old in $(aws rds describe-db-snapshots --db-instance-identifier "$DB_INSTANCE_ID" --snapshot-type manual \
+            --query "sort_by(DBSnapshots[?starts_with(DBSnapshotIdentifier, 'botem-predeploy-') && Status=='available'], &SnapshotCreateTime)[:-5].DBSnapshotIdentifier" \
+            --output text); do
+            [ "$old" = "None" ] && continue
+            aws rds delete-db-snapshot --db-snapshot-identifier "$old" > /dev/null
+            echo "오래된 배포 전 스냅샷 삭제: $old"
+          done
 
       - name: SSH 키 설정
         env:
