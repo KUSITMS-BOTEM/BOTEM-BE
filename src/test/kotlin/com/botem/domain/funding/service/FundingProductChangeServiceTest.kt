@@ -171,7 +171,7 @@ class FundingProductChangeServiceTest {
             service.change(OTHER_USER_ID, FUNDING_ID, NEW_WISH_ID)
         }
 
-        assertEquals(FundingErrorCode.SURPRISE_RECIPIENT_ONLY, recipientOnly.errorCode)
+        assertEquals(FundingErrorCode.SURPRISE_REVEAL_NOT_AVAILABLE, recipientOnly.errorCode)
         verify(resourceResolver, never()).resolveWish(OTHER_USER_ID, NEW_WISH_ID)
 
         givenActiveUser(RECIPIENT_ID)
@@ -185,6 +185,23 @@ class FundingProductChangeServiceTest {
         }
 
         assertEquals(FundingErrorCode.FUNDING_PRODUCT_CHANGE_NOT_AVAILABLE, unavailable.errorCode)
+    }
+
+    @Test
+    fun `공개 전 서프라이즈는 진행 중이어도 수령자가 상품을 변경할 수 없다`() {
+        givenActiveUser(RECIPIENT_ID)
+        val inProgress = surpriseFunding(status = FundingStatus.FUNDING).also {
+            setField(it, "deadline", NOW.plusDays(1))
+            setField(it, "revealAt", NOW.plusDays(2))
+        }
+        given(fundingRepository.findByIdForUpdate(FUNDING_ID)).willReturn(inProgress)
+
+        val exception = assertFailsWith<BusinessException> {
+            service.change(RECIPIENT_ID, FUNDING_ID, NEW_WISH_ID)
+        }
+
+        assertEquals(FundingErrorCode.SURPRISE_REVEAL_NOT_AVAILABLE, exception.errorCode)
+        verify(resourceResolver, never()).resolveWish(RECIPIENT_ID, NEW_WISH_ID)
     }
 
     @Test

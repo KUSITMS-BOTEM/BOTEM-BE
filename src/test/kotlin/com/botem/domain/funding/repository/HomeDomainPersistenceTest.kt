@@ -609,6 +609,8 @@ class HomeDomainPersistenceTest {
         assertEquals("준호", cards[1].organizerName)
         assertEquals(0L, cards[1].participantCount)
         assertEquals(now, cards[1].revealAt)
+        // 개설자·참여자에게는 공개 카드를 내려주지 않는다
+        assertEquals(emptyList(), fundingRepository.findRevealedSurpriseCards(namedOrganizer.id, now))
     }
 
     @Test

@@ -210,7 +210,7 @@ class ContributionThankCardServiceTest {
         assertFriendsError(FundingErrorCode.FUNDING_NOT_FOUND, RECIPIENT_ID)
 
         given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(surpriseFunding()))
-        assertFriendsError(FundingErrorCode.SURPRISE_RECIPIENT_ONLY, OWNER_ID)
+        assertFriendsError(FundingErrorCode.SURPRISE_REVEAL_NOT_AVAILABLE, OWNER_ID)
 
         given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(surpriseFunding(opened = false)))
         assertFriendsError(FundingErrorCode.SURPRISE_NOT_OPENED, RECIPIENT_ID)

@@ -100,7 +100,7 @@ class GiftChoiceServiceTest {
 
         val exception = assertFailsWith<BusinessException> { service.choose(OWNER_ID, FUNDING_ID) }
 
-        assertEquals(FundingErrorCode.SURPRISE_RECIPIENT_ONLY, exception.errorCode)
+        assertEquals(FundingErrorCode.SURPRISE_REVEAL_NOT_AVAILABLE, exception.errorCode)
         verify(giftVerificationRepository, never()).save(any())
     }
 
