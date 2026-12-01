@@ -10,6 +10,9 @@ import org.mockito.BDDMockito.willThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
+import com.botem.domain.user.service.ProfileImageService
+import com.botem.domain.user.service.UserWithdrawnOutboxHandler
+import software.amazon.awssdk.core.exception.SdkClientException
 import software.amazon.awssdk.services.sqs.SqsClient
 import software.amazon.awssdk.services.sqs.model.BatchResultErrorEntry
 import software.amazon.awssdk.services.sqs.model.DeleteMessageRequest
@@ -19,8 +22,12 @@ import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse
 import software.amazon.awssdk.services.sqs.model.SendMessageBatchRequest
 import software.amazon.awssdk.services.sqs.model.SendMessageBatchResponse
 import java.time.LocalDateTime
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.function.Consumer
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class SqsOutboxTest {
 
@@ -80,6 +87,64 @@ class SqsOutboxTest {
         SqsOutboxConsumer(sqsClient, processor, properties).pollOnce()
 
         verify(processor, never()).process(anyString())
+    }
+
+    @Test
+    fun `보낼 이벤트가 없으면 SQS를 호출하지 않는다`() {
+        assertEquals(emptyMap(), SqsOutboxPublisher(sqsClient, properties).publish(emptyList()))
+
+        verify(sqsClient, never()).sendMessageBatch(any<Consumer<SendMessageBatchRequest.Builder>>())
+    }
+
+    @Test
+    fun `소비자는 시작하면 큐를 받기 시작하고 종료하면 멈춘다`() {
+        val received = CountDownLatch(1)
+        given(sqsClient.receiveMessage(any<Consumer<ReceiveMessageRequest.Builder>>())).willAnswer {
+            received.countDown()
+            ReceiveMessageResponse.builder().build()
+        }
+        val consumer = SqsOutboxConsumer(sqsClient, processor, properties)
+
+        consumer.start()
+        assertTrue(received.await(5, TimeUnit.SECONDS))
+        assertTrue(consumer.isRunning)
+
+        consumer.stop()
+        assertFalse(consumer.isRunning)
+    }
+
+    @Test
+    fun `수신이 실패해도 소비자가 멈추지 않고 다시 시도한다`() {
+        val attempts = CountDownLatch(2)
+        given(sqsClient.receiveMessage(any<Consumer<ReceiveMessageRequest.Builder>>())).willAnswer {
+            attempts.countDown()
+            if (attempts.count == 1L) throw SdkClientException.create("일시 장애")
+            ReceiveMessageResponse.builder().build()
+        }
+        val consumer = SqsOutboxConsumer(sqsClient, processor, properties.copy())
+
+        consumer.start()
+        assertTrue(attempts.await(10, TimeUnit.SECONDS))
+        consumer.stop()
+    }
+
+    @Test
+    fun `스케줄러가 꺼진 환경에서는 소비자를 시작하지 않는다`() {
+        val consumer = SqsOutboxConsumer(sqsClient, processor, properties.copy(relayEnabled = false))
+
+        consumer.start()
+
+        assertFalse(consumer.isRunning)
+        verify(sqsClient, never()).receiveMessage(any<Consumer<ReceiveMessageRequest.Builder>>())
+    }
+
+    @Test
+    fun `탈퇴 이벤트 처리기는 회원 프로필 이미지 삭제를 맡긴다`() {
+        val profileImageService = mock(ProfileImageService::class.java)
+
+        UserWithdrawnOutboxHandler(profileImageService).handle(7L)
+
+        verify(profileImageService).deleteAllImages(7L)
     }
 
     private fun event(eventId: String) =
