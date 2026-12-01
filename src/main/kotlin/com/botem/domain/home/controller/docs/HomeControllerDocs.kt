@@ -40,7 +40,8 @@ interface HomeControllerDocs {
             true면 '마감일이 아직 안 지났지만 지금 펑! 열까요?' 카드를 보여주고 결과 조회·팡 열기 API를 바로 호출할 수 있습니다.
             surpriseStage는 서프라이즈 카드의 단계로 IN_PROGRESS(진행 중), GIFT_PREPARING(마감·조기 마감 후 선물 준비 전, SUR-PG-007), GIFT_PREPARED(선물 준비 완료, SUR-PG-008)이며 생일 펀딩은 null입니다.
             deadline은 연장이 반영된 펀딩 마감 시각입니다. 화면 표시는 remainingDays·cardType으로 하고, 마감 시각에 맞춰 다시 조회할 때 씁니다.
-            서프라이즈 카드는 마감 시각에 surpriseStage가 바뀌고, 공개 시각에 홈에서 사라집니다.
+            주최자의 서프라이즈 카드는 마감 시각에 surpriseStage가 바뀌고, 공개 시각에 홈에서 사라집니다.
+            받는 사람의 서프라이즈 카드는 선물을 선택한 뒤 인증을 완료할 때까지 OPENED_UNVERIFIED 카드로 표시됩니다.
         """,
     )
     @ApiResponses(
