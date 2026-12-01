@@ -186,6 +186,20 @@ erDiagram
         datetime created_at
         datetime updated_at
     }
+    outbox_events {
+        bigint id PK
+        varchar event_id UK
+        varchar event_type
+        bigint aggregate_id
+        varchar status
+        int attempt_count
+        datetime next_attempt_at
+        varchar last_error "nullable"
+        datetime published_at "nullable"
+        datetime completed_at "nullable"
+        datetime created_at
+        datetime updated_at
+    }
     payout_accounts {
         bigint id PK
         bigint user_id FK

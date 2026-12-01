@@ -1,15 +1,11 @@
 package com.botem.domain.user.service
 
-import com.botem.global.config.PostProcessingAsyncConfig
 import com.botem.domain.user.dto.response.ProfileImageUploadUrlResponse
 import com.botem.global.exception.BusinessException
 import com.botem.global.exception.CommonErrorCode
 import com.botem.global.property.S3Properties
 import com.botem.global.resilience.S3CircuitBreaker
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import org.springframework.scheduling.annotation.Async
-import org.springframework.transaction.event.TransactionalEventListener
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.PutObjectRequest
 import software.amazon.awssdk.services.s3.presigner.S3Presigner
@@ -24,8 +20,6 @@ class ProfileImageService(
     private val s3Properties: S3Properties,
     private val s3CircuitBreaker: S3CircuitBreaker,
 ) {
-
-    private val log = LoggerFactory.getLogger(javaClass)
 
     // 크기를 서명에 포함해 발급 시 검증한 크기와 다른 파일은 S3가 거부하도록 한다
     fun createUploadUrl(userId: Long, contentType: String, contentLength: Long): ProfileImageUploadUrlResponse {
@@ -70,20 +64,16 @@ class ProfileImageService(
         }
     }
 
-    // 탈퇴가 커밋된 뒤 전용 실행기로 넘겨 롤백 시 이미지가 지워지지 않게 하고 응답을 지연시키지 않는다.
-    // 온보딩에 쓰이지 않은 업로드까지 경로 전체를 지운다. 실패·포화 시 재시도 없이 에러 로그(Sentry)만 남긴다.
-    @Async(PostProcessingAsyncConfig.POST_PROCESSING_TASK_EXECUTOR)
-    @TransactionalEventListener
-    fun deleteAllImages(event: UserWithdrawnEvent) {
-        val prefix = "$KEY_PREFIX/${event.userId}/"
+    // 탈퇴 Outbox 이벤트 처리기가 호출한다. 온보딩에 쓰이지 않은 업로드까지 회원 경로 전체를 지운다.
+    // 실패하면 예외를 던져 Outbox가 재시도하게 한다(이미 지운 파일은 다시 지워도 결과가 같다)
+    fun deleteAllImages(userId: Long) {
+        val prefix = "$KEY_PREFIX/$userId/"
 
-        runCatching {
-            s3CircuitBreaker.execute {
-                s3Client.listObjectsV2Paginator { it.bucket(s3Properties.bucket).prefix(prefix) }
-                    .contents()
-                    .forEach { image -> s3Client.deleteObject { it.bucket(s3Properties.bucket).key(image.key()) } }
-            }
-        }.onFailure { log.error("탈퇴 회원 프로필 이미지 삭제 실패. prefix={}", prefix, it) }
+        s3CircuitBreaker.execute {
+            s3Client.listObjectsV2Paginator { it.bucket(s3Properties.bucket).prefix(prefix) }
+                .contents()
+                .forEach { image -> s3Client.deleteObject { it.bucket(s3Properties.bucket).key(image.key()) } }
+        }
     }
 
     companion object {

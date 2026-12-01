@@ -21,6 +21,10 @@ spring:
       ddl-auto: create-drop
     show-sql: false
 
+# 테스트 중 스케줄러가 Outbox를 처리하지 않게 한다. 처리 흐름은 OutboxRelay를 직접 호출해 검증한다
+outbox:
+  relay-enabled: false
+
 kakao:
   client-id: test-client-id
   client-secret: test-client-secret
