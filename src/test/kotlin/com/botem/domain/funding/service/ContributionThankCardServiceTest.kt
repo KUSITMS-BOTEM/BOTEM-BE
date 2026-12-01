@@ -119,7 +119,7 @@ class ContributionThankCardServiceTest {
         )
         given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(funding))
         given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
-            FundingContributionReadModel(listOf(organizerContribution), emptyMap()),
+            readModel(listOf(organizerContribution)),
         )
         given(rollingPaperMessageRepository.findAllByContributionIdIn(listOf(CONTRIBUTION_ID))).willReturn(
             listOf(RollingPaperMessage(CONTRIBUTION_ID, "축하해!", "LIME", photoUrl = "https://image.example.com/photo.jpg")),
@@ -141,9 +141,9 @@ class ContributionThankCardServiceTest {
         listOf(member, guest).forEach { setBaseField(it, "createdAt", NOW) }
         given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(surpriseFunding()))
         given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
-            FundingContributionReadModel(
+            readModel(
                 listOf(member, guest),
-                mapOf(PARTICIPANT_ID to "https://image.example.com/profile.jpg"),
+                profileImageUrls = mapOf(PARTICIPANT_ID to "https://image.example.com/profile.jpg"),
             ),
         )
         given(rollingPaperMessageRepository.findAllByContributionIdIn(listOf(CONTRIBUTION_ID, CONTRIBUTION_ID + 1)))
@@ -164,7 +164,7 @@ class ContributionThankCardServiceTest {
         listOf(voiceAndSticker, withoutMessage).forEach { setBaseField(it, "createdAt", NOW) }
         given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(surpriseFunding()))
         given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
-            FundingContributionReadModel(listOf(voiceAndSticker, withoutMessage), emptyMap()),
+            readModel(listOf(voiceAndSticker, withoutMessage)),
         )
         given(rollingPaperMessageRepository.findAllByContributionIdIn(listOf(CONTRIBUTION_ID, CONTRIBUTION_ID + 1))).willReturn(
             listOf(
@@ -195,7 +195,7 @@ class ContributionThankCardServiceTest {
     fun `참여가 모두 취소됐으면 메시지와 감사카드를 조회하지 않고 빈 목록을 반환한다`() {
         given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(surpriseFunding()))
         given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
-            FundingContributionReadModel(emptyList(), emptyMap()),
+            FundingContributionReadModel(emptyList()),
         )
 
         val response = service.getSurpriseThankCardFriends(RECIPIENT_ID, FUNDING_ID)
@@ -577,6 +577,24 @@ class ContributionThankCardServiceTest {
                 else -> setField(contribution, Contribution::class.java, "status", status)
             }
         }
+
+    private fun readModel(
+        contributions: List<Contribution>,
+        profileImageUrls: Map<Long, String?> = emptyMap(),
+    ): FundingContributionReadModel =
+        FundingContributionReadModel(
+            contributions.map {
+                FundingContributionReadRow(
+                    contributionId = it.id,
+                    participantUserId = it.participantUserId,
+                    participantName = it.participantName,
+                    amount = it.amount,
+                    status = it.status,
+                    createdAt = it.createdAt,
+                    profileImageUrl = it.participantUserId?.let(profileImageUrls::get),
+                )
+            },
+        )
 
     private fun thankCard(
         message: String = "고마워",

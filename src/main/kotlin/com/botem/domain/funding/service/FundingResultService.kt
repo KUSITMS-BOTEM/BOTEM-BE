@@ -99,16 +99,16 @@ class FundingResultService(
             return emptyList()
         }
 
-        val contributionIds = contributions.map { it.id }
+        val contributionIds = contributions.map(FundingContributionReadRow::contributionId)
         val messagesByContributionId = rollingPaperMessageRepository.findAllByContributionIdIn(contributionIds)
             .associateBy { it.contributionId }
         val thankCardContributionIds = contributionThankCardRepository.findAllByContributionIdIn(contributionIds)
             .mapTo(mutableSetOf()) { it.contributionId }
         return contributions.map { contribution ->
-            val message = messagesByContributionId[contribution.id]
+            val message = messagesByContributionId[contribution.contributionId]
 
             FundingResultContributionResponse(
-                contributionId = contribution.id,
+                contributionId = contribution.contributionId,
                 name = contribution.participantName,
                 profileImageUrl = contributionRead.profileImageUrlOf(contribution),
                 status = contribution.status,
@@ -116,7 +116,7 @@ class FundingResultService(
                 hasMessage = !message?.content.isNullOrBlank(),
                 hasPhoto = message?.photoUrl != null,
                 hasVoice = message?.voiceUrl != null,
-                thankCardSent = contribution.id in thankCardContributionIds,
+                thankCardSent = contribution.contributionId in thankCardContributionIds,
             )
         }
     }

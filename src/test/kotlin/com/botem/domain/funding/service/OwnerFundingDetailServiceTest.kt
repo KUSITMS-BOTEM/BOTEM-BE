@@ -76,13 +76,13 @@ class OwnerFundingDetailServiceTest {
             contribution(id = 4L, userId = MEMBER_ID, name = "하린", amount = 20_000L),
         )
         given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
-            FundingContributionReadModel(
+            readModel(
                 listOf(
                     contribution(id = 1L, userId = MEMBER_ID, name = "하린", amount = 10_000L, confirmed = true),
                     contribution(id = 2L, name = "도윤", amount = 0L, status = ContributionStatus.MESSAGE_ONLY),
                     contribution(id = 4L, userId = MEMBER_ID, name = "하린", amount = 20_000L),
                 ),
-                mapOf(MEMBER_ID to PROFILE_URL),
+                profileImageUrls = mapOf(MEMBER_ID to PROFILE_URL),
             ),
         )
 
@@ -289,7 +289,7 @@ class OwnerFundingDetailServiceTest {
 
     private fun givenContributions(vararg contributions: Contribution) {
         given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
-            FundingContributionReadModel(contributions.filter { it.status != ContributionStatus.CANCELLED }, emptyMap()),
+            readModel(contributions.filter { it.status != ContributionStatus.CANCELLED }),
         )
     }
 
@@ -355,6 +355,24 @@ class OwnerFundingDetailServiceTest {
             setField(contribution, Contribution::class.java, "id", id)
             setField(contribution, BaseEntity::class.java, "createdAt", NOW.minusDays(1))
         }
+
+    private fun readModel(
+        contributions: List<Contribution>,
+        profileImageUrls: Map<Long, String?> = emptyMap(),
+    ): FundingContributionReadModel =
+        FundingContributionReadModel(
+            contributions.map {
+                FundingContributionReadRow(
+                    contributionId = it.id,
+                    participantUserId = it.participantUserId,
+                    participantName = it.participantName,
+                    amount = it.amount,
+                    status = it.status,
+                    createdAt = it.createdAt,
+                    profileImageUrl = it.participantUserId?.let(profileImageUrls::get),
+                )
+            },
+        )
 
     private fun User.withId(id: Long): User = also { setField(it, User::class.java, "id", id) }
 

@@ -17,6 +17,18 @@ interface UserRepository : JpaRepository<User, Long> {
 
     fun findAllByEmailAndStatus(email: String, status: UserStatus): List<User>
 
+    @Query(
+        value = """
+            SELECT id AS userId, profile_image_url AS profileImageUrl
+            FROM users
+            WHERE id IN (:userIds)
+        """,
+        nativeQuery = true,
+    )
+    fun findProfileImageProjectionsByIdIn(
+        @Param("userIds") userIds: Collection<Long>,
+    ): List<UserProfileImageProjection>
+
     fun findByWishProfileKey(wishProfileKey: String): User?
 
     @Query("SELECT u.status FROM User u WHERE u.id = :userId")

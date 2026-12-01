@@ -66,9 +66,11 @@ class FundingQueryPerformanceTest {
 
             val baselinePlan = explain(BASELINE_CONTRIBUTION_LIST_QUERY, funding.id)
             val optimizedPlan = explain(CONTRIBUTION_LIST_QUERY, funding.id)
+            val projectionPlan = explain(ACTIVE_CONTRIBUTION_READ_QUERY, funding.id)
             val measurements = measureContributionLists(funding.id, contributionCount)
             val baselineFilesort = hasFilesort(baselinePlan)
             val optimizedFilesort = hasFilesort(optimizedPlan)
+            val projectionFilesort = hasFilesort(projectionPlan)
 
             println(
                 """
@@ -84,6 +86,10 @@ class FundingQueryPerformanceTest {
                 rawSamplesMs=${measurements.optimized.rawSamplesMillis}
                 filesort=$optimizedFilesort
                 plan=$optimizedPlan
+                PERFORMANCE_RESULT query=contribution-read-projection scenario=after rows=$contributionCount
+                backgroundRows=$BACKGROUND_CONTRIBUTION_COUNT
+                filesort=$projectionFilesort
+                plan=$projectionPlan
                 PERFORMANCE_SAMPLE_ORDER rows=$contributionCount
                 ${measurements.sampleOrders.joinToString("\n")}
                 """.trimIndent(),
@@ -91,6 +97,7 @@ class FundingQueryPerformanceTest {
             assertTrue(optimizedPlan.contains("contributions"))
             assertTrue(baselineFilesort, "정렬 인덱스를 무시한 기준선에는 Filesort가 발생해야 합니다")
             assertFalse(optimizedFilesort, "펀딩별 보탬 정렬에 Filesort가 발생하면 안 됩니다")
+            assertFalse(projectionFilesort, "프로필 조인 Projection도 펀딩별 보탬 정렬에서 Filesort가 발생하면 안 됩니다")
         }
     }
 
@@ -222,6 +229,19 @@ class FundingQueryPerformanceTest {
             WHERE funding_id = ?
               AND status <> 'CANCELLED'
             ORDER BY created_at ASC, id ASC
+        """
+        private const val ACTIVE_CONTRIBUTION_READ_QUERY = """
+            SELECT
+                contribution.id,
+                contribution.participant_user_id,
+                contribution.participant_name,
+                contribution.amount,
+                contribution.status,
+                contribution.created_at
+            FROM contributions contribution
+            WHERE contribution.funding_id = ?
+              AND contribution.status <> 'CANCELLED'
+            ORDER BY contribution.created_at ASC, contribution.id ASC
         """
 
         @Container

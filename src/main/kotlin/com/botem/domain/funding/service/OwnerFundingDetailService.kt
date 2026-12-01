@@ -5,7 +5,6 @@ import com.botem.domain.funding.dto.response.FundingManagementActionsResponse
 import com.botem.domain.funding.dto.response.FundingManagementState
 import com.botem.domain.funding.dto.response.OwnerFundingDetailResponse
 import com.botem.domain.funding.dto.response.OwnerFundingParticipantResponse
-import com.botem.domain.funding.entity.Contribution
 import com.botem.domain.funding.entity.ContributionStatus
 import com.botem.domain.funding.entity.ContributionThankCard
 import com.botem.domain.funding.entity.Funding
@@ -50,7 +49,7 @@ class OwnerFundingDetailService(
         val thankCardsByContributionId = if (contributions.isEmpty()) {
             emptyMap()
         } else {
-            contributionThankCardRepository.findAllByContributionIdIn(contributions.map(Contribution::id))
+            contributionThankCardRepository.findAllByContributionIdIn(contributions.map(FundingContributionReadRow::contributionId))
                 .associateBy { it.contributionId }
         }
         val participants = toParticipants(contributionRead, thankCardsByContributionId)
@@ -120,11 +119,11 @@ class OwnerFundingDetailService(
         val orderByContributionId = contributionRead.participantOrderByContributionId()
 
         return contributionRead.contributions.map { contribution ->
-            val thankCard = thankCardsByContributionId[contribution.id]
+            val thankCard = thankCardsByContributionId[contribution.contributionId]
 
             OwnerFundingParticipantResponse(
-                contributionId = contribution.id,
-                order = orderByContributionId.getValue(contribution.id),
+                contributionId = contribution.contributionId,
+                order = orderByContributionId.getValue(contribution.contributionId),
                 name = contribution.participantName,
                 profileImageUrl = contributionRead.profileImageUrlOf(contribution),
                 status = contribution.status,

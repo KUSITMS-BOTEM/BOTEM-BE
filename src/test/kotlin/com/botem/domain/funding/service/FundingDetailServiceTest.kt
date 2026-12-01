@@ -67,14 +67,14 @@ class FundingDetailServiceTest {
             contribution(userId = 99L, name = "취소한 친구", amount = 50_000L, status = ContributionStatus.CANCELLED),
         )
         given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
-            FundingContributionReadModel(
+            readModel(
                 listOf(
                     contribution(userId = PARTICIPANT_ID, name = "지유", amount = 30_000L, confirmed = true, createdAt = NOW.minusDays(3)),
                     contribution(userId = null, name = "익명1", amount = 10_000L, status = ContributionStatus.PENDING_CONFIRMATION, createdAt = NOW.minusDays(2)),
                     contribution(userId = PARTICIPANT_ID, name = "지유 다른 이름", amount = 20_000L, confirmed = true, createdAt = NOW.minusDays(1)),
                     contribution(userId = null, name = "익명2", amount = 0L, status = ContributionStatus.MESSAGE_ONLY, createdAt = NOW.minusDays(1)),
                 ),
-                mapOf(PARTICIPANT_ID to "https://image.example.com/jiyu.jpg"),
+                profileImageUrls = mapOf(PARTICIPANT_ID to "https://image.example.com/jiyu.jpg"),
             ),
         )
 
@@ -314,7 +314,7 @@ class FundingDetailServiceTest {
 
     private fun givenContributions(vararg contributions: Contribution) {
         given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
-            FundingContributionReadModel(contributions.filter { it.status != ContributionStatus.CANCELLED }, emptyMap()),
+            readModel(contributions.filter { it.status != ContributionStatus.CANCELLED }),
         )
     }
 
@@ -423,6 +423,24 @@ class FundingDetailServiceTest {
                 it.confirm(NOW)
             }
         }
+
+    private fun readModel(
+        contributions: List<Contribution>,
+        profileImageUrls: Map<Long, String?> = emptyMap(),
+    ): FundingContributionReadModel =
+        FundingContributionReadModel(
+            contributions.map {
+                FundingContributionReadRow(
+                    contributionId = it.id,
+                    participantUserId = it.participantUserId,
+                    participantName = it.participantName,
+                    amount = it.amount,
+                    status = it.status,
+                    createdAt = it.createdAt,
+                    profileImageUrl = it.participantUserId?.let(profileImageUrls::get),
+                )
+            },
+        )
 
     private fun setField(target: Any, fieldName: String, value: Any) {
         target.javaClass.getDeclaredField(fieldName).apply {
