@@ -6,6 +6,8 @@ import com.botem.domain.funding.entity.ContributionStatus
 import com.botem.domain.funding.entity.Funding
 import com.botem.domain.funding.entity.FundingPayoutAccountSnapshot
 import com.botem.domain.funding.entity.FundingProductSnapshot
+import com.botem.domain.user.entity.User
+import com.botem.domain.user.repository.UserRepository
 import com.botem.global.config.JpaAuditingConfig
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -27,6 +29,9 @@ class MemberParticipationPersistenceTest {
 
     @Autowired
     private lateinit var contributionRepository: ContributionRepository
+
+    @Autowired
+    private lateinit var userRepository: UserRepository
 
     @Test
     fun `취소하지 않은 회원 보탬만 참여로 세고, 연장 시각 이후 보탬만 따로 셀 수 있다`() {
@@ -67,6 +72,33 @@ class MemberParticipationPersistenceTest {
         assertTrue(contributions.all { it.status != ContributionStatus.CANCELLED })
     }
 
+    @Test
+    fun `활성 보탬 Projection은 취소 보탬을 제외하고 같은 생성 시각에는 ID 순서와 프로필을 반환한다`() {
+        val funding = saveFunding()
+        val member = userRepository.saveAndFlush(User(kakaoId = 100L, nickname = "하린", profileImageUrl = "https://image.example.com/profile.jpg"))
+        val first = contribution(funding.id, member.id, ContributionStatus.MESSAGE_ONLY)
+        val cancelled = contribution(funding.id, CANCELLED_MEMBER_ID, ContributionStatus.AWAITING_TRANSFER).also { it.cancel() }
+        val guest = contribution(funding.id, null, ContributionStatus.MESSAGE_ONLY)
+        listOf(first, cancelled, guest).forEach { setCreatedAt(it, NOW) }
+        contributionRepository.saveAndFlush(first)
+        contributionRepository.saveAndFlush(cancelled)
+        contributionRepository.saveAndFlush(guest)
+
+        val projections = contributionRepository.findActiveReadProjectionsByFundingId(funding.id)
+
+        assertEquals(listOf(first.id, guest.id), projections.map { it.contributionId })
+        assertEquals(listOf(ContributionStatus.MESSAGE_ONLY.name, ContributionStatus.MESSAGE_ONLY.name), projections.map { it.status })
+        assertEquals("https://image.example.com/profile.jpg", projections.first().profileImageUrl)
+        assertEquals(null, projections.last().profileImageUrl)
+    }
+
+    private fun setCreatedAt(contribution: Contribution, createdAt: LocalDateTime) {
+        contribution.javaClass.superclass.getDeclaredField("createdAt").apply {
+            isAccessible = true
+            set(contribution, createdAt)
+        }
+    }
+
     private fun exists(fundingId: Long, userId: Long): Boolean =
         contributionRepository.existsByFundingIdAndParticipantUserIdAndStatusNot(
             fundingId,
@@ -82,7 +114,7 @@ class MemberParticipationPersistenceTest {
             extendedAt,
         )
 
-    private fun contribution(fundingId: Long, userId: Long, status: ContributionStatus): Contribution =
+    private fun contribution(fundingId: Long, userId: Long?, status: ContributionStatus): Contribution =
         Contribution(
             fundingId = fundingId,
             participantUserId = userId,

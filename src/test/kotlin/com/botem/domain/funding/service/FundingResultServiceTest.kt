@@ -52,7 +52,7 @@ class FundingResultServiceTest {
 
     init {
         given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
-            FundingContributionReadModel(emptyList(), emptyMap()),
+            FundingContributionReadModel(emptyList()),
         )
     }
 
@@ -278,9 +278,9 @@ class FundingResultServiceTest {
         val guest = contribution(id = 22L, userId = null, name = "서아", status = ContributionStatus.MESSAGE_ONLY)
         given(fundingRepository.findByIdForUpdate(FUNDING_ID)).willReturn(funding)
         given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
-            FundingContributionReadModel(
+            readModel(
                 listOf(member, guest),
-                mapOf(MEMBER_ID to "https://image.example.com/profile.jpg"),
+                profileImageUrls = mapOf(MEMBER_ID to "https://image.example.com/profile.jpg"),
             ),
         )
         given(rollingPaperMessageRepository.findAllByContributionIdIn(listOf(21L, 22L))).willReturn(
@@ -403,6 +403,24 @@ class FundingResultServiceTest {
             setField(it, "status", status)
             setField(it, "createdAt", NOW.minusDays(3))
         }
+
+    private fun readModel(
+        contributions: List<Contribution>,
+        profileImageUrls: Map<Long, String?> = emptyMap(),
+    ): FundingContributionReadModel =
+        FundingContributionReadModel(
+            contributions.map {
+                FundingContributionReadRow(
+                    contributionId = it.id,
+                    participantUserId = it.participantUserId,
+                    participantName = it.participantName,
+                    amount = it.amount,
+                    status = it.status,
+                    createdAt = it.createdAt,
+                    profileImageUrl = it.participantUserId?.let(profileImageUrls::get),
+                )
+            },
+        )
 
     private fun funding(
         type: FundingType = FundingType.BIRTHDAY,
