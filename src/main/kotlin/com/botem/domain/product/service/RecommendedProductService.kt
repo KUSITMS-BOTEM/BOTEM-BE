@@ -3,6 +3,7 @@ package com.botem.domain.product.service
 import com.botem.domain.funding.entity.FundingStatus
 import com.botem.domain.funding.repository.FundingRepository
 import com.botem.domain.product.dto.request.CreateRecommendedProductRequest
+import com.botem.domain.product.dto.response.RecommendedProductPageResponse
 import com.botem.domain.product.dto.response.RecommendedProductResponse
 import com.botem.domain.product.entity.ProductCategory
 import com.botem.domain.product.entity.RecommendedProduct
@@ -11,6 +12,8 @@ import com.botem.domain.product.exception.ProductErrorCode
 import com.botem.domain.product.repository.RecommendedProductRepository
 import com.botem.domain.wish.repository.WishRepository
 import com.botem.global.exception.BusinessException
+import com.botem.global.exception.CommonErrorCode
+import org.springframework.data.domain.PageRequest
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -27,17 +30,26 @@ class RecommendedProductService(
 
     // 판매 종료 상품은 목록에서 숨기고, 공유 링크나 담긴 위시로 들어온 상세 조회에서만 상태와 함께 노출
     @Transactional(readOnly = true)
-    fun getRecommendedProducts(userId: Long, category: ProductCategory?): List<RecommendedProductResponse> {
+    fun getRecommendedProducts(
+        userId: Long,
+        category: ProductCategory?,
+        page: Int,
+        size: Int,
+    ): RecommendedProductPageResponse {
+        validatePageRequest(page, size)
+
+        val pageable = PageRequest.of(page, size)
         val products = if (category == null) {
-            recommendedProductRepository.findAllByStatusOrderByDisplayOrderAscIdAsc(RecommendedProductStatus.ON_SALE)
+            recommendedProductRepository.findAllByStatusOrderByDisplayOrderAscIdAsc(RecommendedProductStatus.ON_SALE, pageable)
         } else {
             recommendedProductRepository.findAllByStatusAndCategoryOrderByDisplayOrderAscIdAsc(
                 RecommendedProductStatus.ON_SALE,
                 category,
+                pageable,
             )
         }
 
-        return toResponses(userId, products)
+        return RecommendedProductPageResponse.of(products, toResponses(userId, products.content))
     }
 
     @Transactional
@@ -102,11 +114,21 @@ class RecommendedProductService(
         }
     }
 
+    private fun validatePageRequest(page: Int, size: Int) {
+        if (page < 0 || size !in 1..MAX_PAGE_SIZE) {
+            throw BusinessException(
+                CommonErrorCode.INVALID_INPUT_VALUE,
+                "page는 0 이상, size는 1 이상 ${MAX_PAGE_SIZE} 이하여야 합니다.",
+            )
+        }
+    }
+
     private fun findProduct(productId: Long): RecommendedProduct =
         recommendedProductRepository.findByIdOrNull(productId)
             ?: throw BusinessException(ProductErrorCode.RECOMMENDED_PRODUCT_NOT_FOUND)
 
     companion object {
+        private const val MAX_PAGE_SIZE = 20
         private val ENDED_FUNDING_STATUSES = setOf(FundingStatus.COMPLETED, FundingStatus.CANCELLED)
     }
 }
