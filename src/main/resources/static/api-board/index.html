@@ -4,90 +4,140 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BOTEM API 연동 현황</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <style>
+    /* 보탬 디자인 시스템(피그마 4. 디자인 시스템) 토큰. 다크 모드 토큰이 없어 라이트만 쓴다 */
     :root {
-      --bg: #ffffff;
-      --surface: #f7f7f8;
-      --border: #e4e4e7;
-      --text: #18181b;
-      --muted: #71717a;
-      --accent: #2563eb;
-      --done: #16a34a;
-      --get: #16a34a;
-      --post: #2563eb;
-      --put: #ea580c;
-      --patch: #ca8a04;
-      --delete: #dc2626;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #18181b;
-        --surface: #232326;
-        --border: #3f3f46;
-        --text: #f4f4f5;
-        --muted: #a1a1aa;
-        --accent: #60a5fa;
-      }
+      --bg-default: #FFFFFF;
+      --bg-lower: #F7F7F7;
+      --text-strong: #000000;
+      --text-primary: #222222;
+      --text-secondary: #404040;
+      --text-tertiary: #5E5E5E;
+      --text-quaternary: #808080;
+      --text-on-fill: #FFFFFF;
+      --text-brand: #D45000;
+      --text-danger: #D22030;
+      --text-success: #0092CD;
+      --fill-brand: #FF6200;
+      --fill-brand-weak: #FFF0EB;
+      --fill-neutral-weak: #F7F7F7;
+      --fill-lime-weak: #F6FAEC;
+      --fill-blue: #00A1E2;
+      --fill-blue-weak: #ECF5FB;
+      --fill-danger-weak: #FFEEEE;
+      --border-weak: #EEEEEE;
+      --border-default: #DDDDDD;
+      --border-brand: #FF6200;
+      --radius-xsmall: 4px;
+      --radius-medium: 8px;
+      --radius-large: 12px;
+      --radius-full: 9999px;
+      --shadow-weak: 0 1px 4px rgba(0, 0, 0, .05);
+      color-scheme: light;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", sans-serif;
+      background: var(--bg-lower);
+      color: var(--text-primary);
+      font: 400 15px/1.5 "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+      letter-spacing: -0.02em;
     }
-    header { padding: 20px 16px 8px; max-width: 1280px; margin: 0 auto; }
-    h1 { margin: 0 0 4px; font-size: 20px; }
-    .summary { color: var(--muted); }
+    .wrap { max-width: 1280px; margin: 0 auto; padding-inline: 16px; }
+    header { padding-block: 32px 16px; }
+    h1 { margin: 0 0 16px; font-size: 24px; line-height: 1.252; font-weight: 700; color: var(--text-strong); }
+    .card { background: var(--bg-default); border: 1px solid var(--border-weak); border-radius: var(--radius-large); box-shadow: var(--shadow-weak); }
+    .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; padding: 20px 24px; }
+    .stat { display: flex; flex-direction: column; gap: 4px; }
+    .stat-label { font-size: 13px; line-height: 1.252; font-weight: 500; color: var(--text-tertiary); }
+    .stat-value { font-size: 22px; line-height: 1.252; font-weight: 700; color: var(--text-strong); }
+    .stat-value.brand { color: var(--text-brand); }
+    .progress { flex: 1 1 240px; display: flex; flex-direction: column; gap: 8px; }
+    .progress-bar { height: 8px; background: var(--fill-neutral-weak); border-radius: var(--radius-full); overflow: hidden; }
+    .progress-bar span { display: block; height: 100%; width: 0; background: var(--fill-brand); border-radius: inherit; transition: width .3s; }
+    .summary { font-size: 13px; color: var(--text-quaternary); }
     .filters {
-      display: flex; flex-wrap: wrap; gap: 8px;
-      padding: 12px 16px; max-width: 1280px; margin: 0 auto;
-      position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--border); z-index: 1;
+      display: flex; flex-wrap: wrap; gap: 8px; padding-block: 12px;
+      position: sticky; top: 0; background: var(--bg-lower); z-index: 1;
     }
-    input, select, textarea {
-      font: inherit; color: inherit; background: var(--surface);
-      border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+    input, select {
+      font: inherit; font-size: 15px; font-weight: 500; color: var(--text-primary); background: var(--bg-default);
+      border: 1px solid var(--border-default); border-radius: var(--radius-medium); padding: 8px 12px;
     }
-    .filters input[type="search"] { flex: 1 1 220px; }
-    main { max-width: 1280px; margin: 0 auto; padding: 8px 16px 40px; overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
-    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    input:focus-visible, select:focus-visible { outline: none; border-color: var(--border-brand); }
+    input::placeholder { color: var(--text-quaternary); }
+    .filters input[type="search"] { flex: 1 1 240px; }
+    main { padding-block: 4px 48px; }
+    .table-card { overflow-x: auto; }
+    /* 좁은 화면에서는 글자를 한 자씩 꺾지 않고 표를 가로로 스크롤한다 */
+    table { width: 100%; min-width: 760px; border-collapse: collapse; }
+    td.name { min-width: 140px; }
+    th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border-weak); vertical-align: middle; }
+    th { color: var(--text-tertiary); background: var(--bg-lower); font-weight: 600; font-size: 13px; line-height: 1.252; }
+    tbody tr:last-child td { border-bottom: 0; }
     tr.row { cursor: pointer; }
-    tr.row:hover { background: var(--surface); }
-    tr.row.done td.name { color: var(--muted); }
+    tr.row:hover { background: var(--fill-brand-weak); }
+    td.name { font-weight: 600; color: var(--text-strong); }
+    tr.row.done td.name { color: var(--text-quaternary); font-weight: 500; }
     .method {
-      display: inline-block; min-width: 56px; text-align: center; font-size: 12px; font-weight: 700;
-      border-radius: 4px; padding: 1px 6px; color: #fff;
+      display: inline-block; min-width: 60px; text-align: center; font-size: 13px; font-weight: 700; line-height: 1.252;
+      border-radius: var(--radius-xsmall); padding: 4px 8px;
     }
-    .GET { background: var(--get); } .POST { background: var(--post); } .PUT { background: var(--put); }
-    .PATCH { background: var(--patch); } .DELETE { background: var(--delete); }
-    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; }
-    .tag { color: var(--muted); font-size: 12px; }
+    .GET { background: var(--fill-lime-weak); color: var(--text-primary); }
+    .POST { background: var(--fill-blue-weak); color: var(--text-success); }
+    .PUT, .PATCH { background: var(--fill-brand-weak); color: var(--text-brand); }
+    .DELETE { background: var(--fill-danger-weak); color: var(--text-danger); }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; letter-spacing: 0; color: var(--text-secondary); word-break: break-all; }
+    .tag { color: var(--text-tertiary); font-size: 13px; }
     /* 좁은 화면에서도 담당자 이름(3글자)이 잘리지 않도록 선택 칸 너비를 고정한다 */
-    td.edit select { min-width: 88px; }
+    td.edit select { min-width: 96px; padding: 6px 10px; font-size: 13px; }
     th, td.edit, td.method-cell { white-space: nowrap; }
-    .detail td { background: var(--surface); }
-    .detail h3 { margin: 12px 0 4px; font-size: 13px; }
-    .detail p { margin: 0 0 8px; white-space: pre-wrap; }
-    .fields { margin: 0; padding-left: 18px; }
-    .fields li { margin: 2px 0; }
-    .optional { color: var(--muted); font-size: 12px; }
-    pre { margin: 0 0 8px; padding: 8px; overflow-x: auto; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
-    .saved { color: var(--done); font-size: 12px; }
-    .error { color: var(--delete); padding: 16px; }
+    /* 연동 체크박스는 알약 모양 스위치로 보여준다 */
+    input[type="checkbox"][data-field="integrated"] {
+      appearance: none; width: 40px; height: 24px; padding: 0; margin: 0; cursor: pointer; position: relative;
+      background: var(--border-default); border: 0; border-radius: var(--radius-full); transition: background .2s; vertical-align: middle;
+    }
+    input[type="checkbox"][data-field="integrated"]::after {
+      content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+      background: var(--bg-default); border-radius: var(--radius-full); box-shadow: var(--shadow-weak); transition: transform .2s;
+    }
+    input[type="checkbox"][data-field="integrated"]:checked { background: var(--fill-blue); }
+    input[type="checkbox"][data-field="integrated"]:checked::after { transform: translateX(16px); }
+    input[type="checkbox"][data-field="integrated"]:focus-visible { outline: 2px solid var(--border-brand); outline-offset: 2px; }
+    .detail td { background: var(--bg-lower); padding: 16px 24px; }
+    .detail h3 { margin: 16px 0 6px; font-size: 15px; line-height: 1.252; font-weight: 700; color: var(--text-strong); }
+    .detail h3:first-child { margin-top: 0; }
+    .detail p { margin: 0 0 8px; white-space: pre-wrap; color: var(--text-secondary); }
+    .fields { margin: 0; padding-left: 18px; color: var(--text-secondary); }
+    .fields li { margin: 4px 0; }
+    .optional { color: var(--text-quaternary); font-size: 13px; }
+    pre { margin: 0 0 8px; padding: 12px; overflow-x: auto; background: var(--bg-default); border: 1px solid var(--border-weak); border-radius: var(--radius-medium); }
+    .saved { color: var(--text-success); font-size: 13px; font-weight: 600; margin-left: 6px; }
+    .error { color: var(--text-danger); padding: 16px; }
     @media (max-width: 760px) {
       .hide-mobile { display: none; }
-      th, td { padding: 6px 4px; }
+      th, td { padding: 10px 8px; }
+      .stats { gap: 16px; padding: 16px; }
+      .progress { flex-basis: 100%; }
+      .filters select { flex: 1 1 140px; }
     }
   </style>
 </head>
 <body>
-<header>
+<header class="wrap">
   <h1>BOTEM API 연동 현황</h1>
-  <div class="summary" id="summary">불러오는 중…</div>
+  <div class="card stats">
+    <div class="stat"><span class="stat-label">전체 API</span><span class="stat-value" id="statTotal">-</span></div>
+    <div class="stat"><span class="stat-label">연동 완료</span><span class="stat-value brand" id="statDone">-</span></div>
+    <div class="stat"><span class="stat-label">남은 API</span><span class="stat-value" id="statLeft">-</span></div>
+    <div class="progress">
+      <div class="progress-bar"><span id="progressBar"></span></div>
+      <div class="summary" id="summary">불러오는 중…</div>
+    </div>
+  </div>
 </header>
-<div class="filters">
+<div class="filters wrap">
   <input type="search" id="q" placeholder="API 이름·경로 검색">
   <select id="fTag"><option value="">전체 도메인</option></select>
   <select id="fMethod">
@@ -102,7 +152,8 @@
     <option value="true">연동 완료</option>
   </select>
 </div>
-<main>
+<main class="wrap">
+  <div class="card table-card">
   <table>
     <thead>
     <tr>
@@ -117,6 +168,7 @@
     </thead>
     <tbody id="rows"></tbody>
   </table>
+  </div>
 </main>
 <script>
   // API 목록은 매번 OpenAPI 스펙에서 읽고, 백엔드·프론트 담당자와 연동 여부만 서버에 저장한다
@@ -193,11 +245,20 @@
       (!done || String(a.integrated) === done));
   }
 
+  function renderSummary(shownCount) {
+    const doneCount = apis.filter((a) => a.integrated).length;
+    const percent = apis.length ? Math.round((doneCount / apis.length) * 100) : 0;
+    document.getElementById("statTotal").textContent = apis.length;
+    document.getElementById("statDone").textContent = doneCount;
+    document.getElementById("statLeft").textContent = apis.length - doneCount;
+    document.getElementById("progressBar").style.width = `${percent}%`;
+    document.getElementById("summary").textContent =
+      `${percent}% 연동 · 표시 ${shownCount}개 · 스펙은 배포된 서버 기준으로 자동 반영돼요`;
+  }
+
   function render() {
     const list = filtered();
-    const doneCount = apis.filter((a) => a.integrated).length;
-    document.getElementById("summary").textContent =
-      `전체 ${apis.length}개 · 연동 완료 ${doneCount}개 · 표시 ${list.length}개 · 스펙은 배포된 서버 기준으로 자동 반영돼요`;
+    renderSummary(list.length);
 
     const ownerOptions = (selected, owners) => [""].concat(owners.includes(selected) || !selected ? owners : [...owners, selected])
       .map((o) => `<option value="${esc(o)}" ${o === selected ? "selected" : ""}>${o ? esc(o) : "미정"}</option>`).join("");
@@ -324,8 +385,7 @@
     save(api, event.target.closest("td"));
     if (field === "integrated") {
       event.target.closest("tr.row").classList.toggle("done", api.integrated);
-      document.getElementById("summary").textContent =
-        `전체 ${apis.length}개 · 연동 완료 ${apis.filter((a) => a.integrated).length}개 · 표시 ${filtered().length}개 · 스펙은 배포된 서버 기준으로 자동 반영돼요`;
+      renderSummary(filtered().length);
     }
   });
 
