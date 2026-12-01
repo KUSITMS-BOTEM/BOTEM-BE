@@ -42,6 +42,7 @@ import kotlin.test.assertEquals
 @Import(
     JpaAuditingConfig::class,
     ContributionThankCardService::class,
+    FundingContributionReadService::class,
     ContributionThankCardConcurrencyTest.FixedConfig::class,
 )
 class ContributionThankCardConcurrencyTest {

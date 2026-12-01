@@ -38,6 +38,7 @@ import kotlin.test.assertTrue
 @Import(
     JpaAuditingConfig::class,
     FundingResultService::class,
+    FundingContributionReadService::class,
     FundingContributionCloser::class,
     FundingResultPersistenceTest.FixedClockConfig::class,
 )

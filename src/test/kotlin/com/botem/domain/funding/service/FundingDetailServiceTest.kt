@@ -14,6 +14,7 @@ import com.botem.domain.funding.entity.GiftVerification
 import com.botem.domain.funding.exception.FundingErrorCode
 import com.botem.domain.funding.repository.FundingRepository
 import com.botem.domain.funding.repository.GiftVerificationRepository
+import com.botem.domain.user.entity.User
 import com.botem.domain.user.repository.UserRepository
 import com.botem.global.exception.BusinessException
 import org.junit.jupiter.api.Test
