@@ -10,6 +10,8 @@ import com.botem.domain.user.entity.UserStatus
 import com.botem.domain.user.exception.UserErrorCode
 import com.botem.domain.user.repository.UserRepository
 import com.botem.global.exception.BusinessException
+import com.botem.global.outbox.OutboxEventRecorder
+import com.botem.global.outbox.OutboxEventType
 import java.time.LocalDateTime
 import java.time.MonthDay
 import kotlin.test.assertEquals
@@ -31,6 +33,7 @@ class UserWithdrawalServiceTest {
     private val payoutAccountRepository = mock(PayoutAccountRepository::class.java)
     private val activeFundingChecker = mock(ActiveFundingChecker::class.java)
     private val eventPublisher = mock(ApplicationEventPublisher::class.java)
+    private val outboxEventRecorder = mock(OutboxEventRecorder::class.java)
 
     private val service = UserWithdrawalService(
         userRepository = userRepository,
@@ -43,6 +46,7 @@ class UserWithdrawalServiceTest {
         activeFundingChecker = activeFundingChecker,
         eventPublisher = eventPublisher,
         userStatusCache = mock(UserStatusCache::class.java),
+        outboxEventRecorder = outboxEventRecorder,
     )
 
     @Test
@@ -56,6 +60,7 @@ class UserWithdrawalServiceTest {
         verify(refreshTokenRepository).deleteByUserId(USER_ID)
         verify(payoutAccountRepository).deleteAllByUserId(USER_ID)
         verify(eventPublisher).publishEvent(UserWithdrawnEvent(USER_ID))
+        verify(outboxEventRecorder).record(OutboxEventType.USER_WITHDRAWN, USER_ID)
         assertEquals(UserStatus.WITHDRAWN, user.status)
         assertEquals(-USER_ID, user.kakaoId)
         assertEquals("탈퇴한 사용자", user.nickname)

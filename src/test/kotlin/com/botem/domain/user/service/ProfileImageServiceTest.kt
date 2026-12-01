@@ -7,6 +7,7 @@ import com.botem.global.resilience.S3CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.CALLS_REAL_METHODS
@@ -110,7 +111,7 @@ class ProfileImageServiceTest {
         doReturn(listResponse).`when`(s3Client).listObjectsV2(any(ListObjectsV2Request::class.java))
         doReturn(DeleteObjectResponse.builder().build()).`when`(s3Client).deleteObject(any(DeleteObjectRequest::class.java))
 
-        profileImageService.deleteAllImages(UserWithdrawnEvent(USER_ID))
+        profileImageService.deleteAllImages(USER_ID)
 
         val listCaptor = ArgumentCaptor.forClass(ListObjectsV2Request::class.java)
         verify(s3Client).listObjectsV2(listCaptor.capture())
@@ -122,11 +123,13 @@ class ProfileImageServiceTest {
     }
 
     @Test
-    fun `이미지 삭제에 실패해도 예외를 전파하지 않는다`() {
+    fun `이미지 삭제에 실패하면 Outbox가 재시도하도록 예외를 전파한다`() {
         doThrow(S3Exception.builder().message("denied").build())
             .`when`(s3Client).listObjectsV2(any(ListObjectsV2Request::class.java))
 
-        profileImageService.deleteAllImages(UserWithdrawnEvent(USER_ID))
+        assertThrows<S3Exception> {
+            profileImageService.deleteAllImages(USER_ID)
+        }
     }
 
     companion object {
