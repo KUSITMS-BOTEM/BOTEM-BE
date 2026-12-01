@@ -6,6 +6,11 @@ spring:
     password:
   flyway:
     enabled: false
+  # @DataJpaTest도 위 HikariCP 설정(auto-commit 꺼짐)을 그대로 쓰게 한다. 내장 DB로 바꾸면 커넥션은 auto-commit이 켜져 있는데
+  # Hibernate는 꺼져 있다고 알고 있어 문장마다 커밋되고, 테스트 롤백이 먹지 않는다
+  test:
+    database:
+      replace: none
   # 일반 테스트는 Redis 없이 돈다(로컬에 Redis가 떠 있어도 쓰지 않도록 열리지 않은 포트를 가리킨다).
   # 요청 제한은 연결 실패로 통과하고 회원 상태는 DB로 조회한다. 실제 Redis 검증은 redisTest 작업(@Tag("redis"))에서 한다
   data:
