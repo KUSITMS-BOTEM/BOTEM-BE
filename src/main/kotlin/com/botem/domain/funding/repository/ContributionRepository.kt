@@ -3,6 +3,7 @@ package com.botem.domain.funding.repository
 import com.botem.domain.funding.entity.Contribution
 import com.botem.domain.funding.entity.ContributionStatus
 import com.botem.domain.funding.repository.projection.FundingContributionSummary
+import com.botem.domain.funding.repository.projection.FundingContributionReadProjection
 import com.botem.domain.funding.repository.projection.FundingParticipantPreviewProjection
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
@@ -21,6 +22,31 @@ interface ContributionRepository : JpaRepository<Contribution, Long> {
         fundingId: Long,
         status: ContributionStatus,
     ): List<Contribution>
+
+    // 상세·관리·결과·감사카드 대상 목록이 공통으로 쓰는 읽기 전용 행이다.
+    // 참여자 프로필을 함께 가져와 Contribution 엔티티 및 별도 User 조회를 피한다.
+    @Query(
+        value = """
+            SELECT
+                contribution.id AS contributionId,
+                contribution.participant_user_id AS participantUserId,
+                contribution.participant_name AS participantName,
+                contribution.amount AS amount,
+                contribution.status AS status,
+                contribution.created_at AS createdAt,
+                participant.profile_image_url AS profileImageUrl
+            FROM contributions contribution
+            LEFT JOIN users participant
+                ON participant.id = contribution.participant_user_id
+            WHERE contribution.funding_id = :fundingId
+              AND contribution.status <> 'CANCELLED'
+            ORDER BY contribution.created_at ASC, contribution.id ASC
+        """,
+        nativeQuery = true,
+    )
+    fun findActiveReadProjectionsByFundingId(
+        @Param("fundingId") fundingId: Long,
+    ): List<FundingContributionReadProjection>
 
     fun findByIdAndParticipantUserId(contributionId: Long, participantUserId: Long): Contribution?
 
