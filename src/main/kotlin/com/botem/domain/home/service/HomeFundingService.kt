@@ -30,12 +30,19 @@ class HomeFundingService(
     @Transactional(readOnly = true)
     fun getHomeFundings(userId: Long): HomeFundingListResponse {
         val now = LocalDateTime.now(clock)
-        val fundings = fundingRepository.findAllByOwnerIdAndStatusIn(userId, HOME_CANDIDATE_STATUSES)
+        // 받는 사람으로서 선물 인증이 남은 서프라이즈도 내가 할 일이라 함께 보여준다
+        val fundings = fundingRepository.findAllByOwnerIdAndStatusIn(userId, HOME_CANDIDATE_STATUSES) +
+            fundingRepository.findAllByRecipientIdAndTypeAndStatus(
+                recipientId = userId,
+                type = FundingType.SURPRISE,
+                status = FundingStatus.WAITING_GIFT_VERIFICATION,
+            )
         val summaries = getContributionSummaries(fundings)
         val participantPreviews = getParticipantPreviews(fundings)
         val recipientNames = getRecipientNames(fundings)
         val cards = fundings.mapNotNull { funding ->
             toCard(
+                userId = userId,
                 funding = funding,
                 summary = summaries[funding.id] ?: FundingContributionSummary.empty(funding.id),
                 participantPreviews = participantPreviews[funding.id].orEmpty(),
@@ -75,7 +82,7 @@ class HomeFundingService(
             )
     }
 
-    // 홈 펀딩 탭은 내가 연 펀딩만 보여주므로 서프라이즈 주최자에게 받는 사람 이름을 알려도 비밀이 새지 않는다
+    // 서프라이즈 카드는 주최자와 공개 후 인증 대기인 받는 사람에게만 보이므로 받는 사람 이름을 알려도 비밀이 새지 않는다
     private fun getRecipientNames(fundings: List<Funding>): Map<Long, String> {
         val recipientIds = fundings.mapNotNull(Funding::recipientId).toSet()
         if (recipientIds.isEmpty()) {
@@ -86,6 +93,7 @@ class HomeFundingService(
     }
 
     private fun toCard(
+        userId: Long,
         funding: Funding,
         summary: FundingContributionSummary,
         participantPreviews: List<HomeFundingParticipantPreviewResponse>,
@@ -94,7 +102,7 @@ class HomeFundingService(
     ): HomeFundingCardResponse? {
         val cardType = when {
             isClosedUnopened(funding, now) -> HomeFundingCardType.CLOSED_UNOPENED
-            isOpenedUnverified(funding) -> HomeFundingCardType.OPENED_UNVERIFIED
+            isOpenedUnverified(funding, userId) -> HomeFundingCardType.OPENED_UNVERIFIED
             isInProgress(funding, summary, now) -> HomeFundingCardType.IN_PROGRESS
             else -> return null
         }
@@ -147,10 +155,13 @@ class HomeFundingService(
 
     // 선물 구매 선택 전에도 결과 공개 직후부터 홈에서 인증 흐름으로 진입할 수 있어야 한다.
     // 인증 완료 시 Funding.completedAt이 기록되므로 별도 GiftVerification 조회 없이 N+1을 피한다.
-    private fun isOpenedUnverified(funding: Funding): Boolean =
-        funding.type == FundingType.BIRTHDAY &&
-            funding.resultOpenedAt != null &&
-            funding.completedAt == null
+    // 서프라이즈는 받는 사람이 선물을 고른 뒤부터 인증 카드가 되고, 주최자 카드는 공개 시각에 사라진다
+    private fun isOpenedUnverified(funding: Funding, userId: Long): Boolean =
+        when (funding.type) {
+            FundingType.BIRTHDAY -> funding.resultOpenedAt != null && funding.completedAt == null
+            FundingType.SURPRISE ->
+                funding.recipientId == userId && funding.status == FundingStatus.WAITING_GIFT_VERIFICATION
+        }
 
     private fun isInProgress(
         funding: Funding,

@@ -57,6 +57,12 @@ interface FundingRepository : JpaRepository<Funding, Long>, FundingLifecycleQuer
         statuses: Collection<FundingStatus>,
     ): Funding?
 
+    fun findAllByRecipientIdAndTypeAndStatus(
+        recipientId: Long,
+        type: FundingType,
+        status: FundingStatus,
+    ): List<Funding>
+
     @Query(
         """
         SELECT new com.botem.domain.funding.repository.projection.RevealedSurpriseCardProjection(
@@ -80,8 +86,7 @@ interface FundingRepository : JpaRepository<Funding, Long>, FundingLifecycleQuer
           AND funding.revealAt <= :now
           AND funding.status IN (
             com.botem.domain.funding.entity.FundingStatus.WAITING_REVEAL,
-            com.botem.domain.funding.entity.FundingStatus.REVEALED,
-            com.botem.domain.funding.entity.FundingStatus.WAITING_GIFT_VERIFICATION
+            com.botem.domain.funding.entity.FundingStatus.REVEALED
           )
         GROUP BY
             funding.id,
