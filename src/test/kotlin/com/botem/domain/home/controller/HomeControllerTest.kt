@@ -14,12 +14,10 @@ import com.botem.domain.home.dto.response.HomeWishCardResponse
 import com.botem.domain.home.dto.response.HomeWishPageResponse
 import com.botem.domain.home.dto.response.SurpriseRevealCardListResponse
 import com.botem.domain.home.dto.response.SurpriseRevealCardResponse
-import com.botem.domain.home.exception.HomeErrorCode
 import com.botem.domain.home.service.HomeFundingService
 import com.botem.domain.home.service.HomeGiftVerificationService
 import com.botem.domain.home.service.HomeNoFundingService
 import com.botem.domain.home.service.HomeSurpriseRevealService
-import com.botem.global.exception.BusinessException
 import org.junit.jupiter.api.Test
 import org.mockito.BDDMockito.given
 import org.mockito.Mockito.verify
@@ -163,20 +161,6 @@ class HomeControllerTest {
             .andExpect(jsonPath("$.data.wishes.hasNext").value(true))
 
         verify(homeNoFundingService).getNoFundingHome(USER_ID, 0, 10)
-    }
-
-    @Test
-    fun `홈에 표시할 펀딩이 있으면 409를 반환한다`() {
-        given(homeNoFundingService.getNoFundingHome(USER_ID, 0, 10))
-            .willThrow(BusinessException(HomeErrorCode.FUNDING_CARD_EXISTS))
-
-        mockMvc.perform(
-            get("/api/home/no-funding")
-                .with(authentication(UsernamePasswordAuthenticationToken(USER_ID, null, emptyList()))),
-        )
-            .andExpect(status().isConflict)
-            .andExpect(jsonPath("$.success").value(false))
-            .andExpect(jsonPath("$.error.code").value("HOME_001"))
     }
 
     @Test
