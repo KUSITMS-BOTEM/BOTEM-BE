@@ -175,6 +175,18 @@ docker exec -i botem-mysql mysql -ubotem -pbotem-local botem_loadtest < loadtest
 - 실행 문장의 **53%가 쿼리가 아니라 트랜잭션 제어 문장**이다. 왕복 하나하나는 짧지만 DB CPU와 커넥션 점유 시간을 늘린다.
 - 개선 후보: HikariCP `auto-commit: false` + Hibernate `provider_disables_autocommit`, MySQL 드라이버 `useLocalSessionState=true`. 적용 후 같은 시나리오로 다시 측정한다.
 
+### 트랜잭션 제어 문장 줄이기 (2026-12-02, #326)
+
+동시 사용자 1,000 → 1,500 → 2,000명으로 설정만 바꿔 비교했다. 전체 표와 분석은 [기록 문서](../docs/architecture/03-db-query-optimization.md)에 있다.
+
+| 설정 | 1,500명 req/s · p95 | 2,000명 req/s · p95 | DB 문장 수 |
+|---|---|---|---|
+| 기존 (2회) | 1,535~1,563 · 342~420ms | 1,504~1,627 · 792~1,011ms | 258만~267만 |
+| auto-commit 끄기 + `readOnlyPropagatesToServer=false` (2회) | **1,791~1,794 · 56~78ms** | **2,050~2,134 · 416~535ms** | **180만~184만** |
+
+- `SET autocommit`(61만)과 `SET SESSION TRANSACTION READ ONLY/WRITE`(56만)가 사라졌다.
+- `useLocalSessionState=true`는 효과가 거의 없었다. Spring이 읽기 전용 트랜잭션마다 상태를 실제로 바꾸기 때문이다.
+
 ### 보관함 쿼리 전체 스캔
 
 `GET /api/users/me/fundings/closed`의 `findArchivedFundingsByUserId`는
