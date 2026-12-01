@@ -43,8 +43,10 @@ class FundingDetailService(
             throw BusinessException(FundingErrorCode.SURPRISE_NOT_REVEALED)
         }
 
-        val contributions = contributionRepository.findAllByFundingIdOrderByCreatedAtAscIdAsc(fundingId)
-            .filter { it.status != ContributionStatus.CANCELLED }
+        val contributions = contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(
+            fundingId,
+            ContributionStatus.CANCELLED,
+        )
         val confirmedAmount = contributions.sumAmount(ContributionStatus.CONFIRMED)
         val pendingAmount = contributions.sumAmount(ContributionStatus.PENDING_CONFIRMATION)
         val participants = toParticipants(contributions)

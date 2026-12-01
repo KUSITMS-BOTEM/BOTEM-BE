@@ -283,7 +283,7 @@ class OwnerFundingDetailServiceTest {
     }
 
     private fun givenContributions(vararg contributions: Contribution) {
-        given(contributionRepository.findAllByFundingIdOrderByCreatedAtAscIdAsc(FUNDING_ID))
+        given(contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(FUNDING_ID, ContributionStatus.CANCELLED))
             .willReturn(contributions.toList())
     }
 

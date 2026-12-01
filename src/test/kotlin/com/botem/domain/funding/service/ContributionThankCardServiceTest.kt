@@ -117,7 +117,7 @@ class ContributionThankCardServiceTest {
         )
         val cancelled = contribution().withId(CONTRIBUTION_ID + 1).also { it.cancel() }
         given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(funding))
-        given(contributionRepository.findAllByFundingIdOrderByCreatedAtAscIdAsc(FUNDING_ID))
+        given(contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(FUNDING_ID, ContributionStatus.CANCELLED))
             .willReturn(listOf(organizerContribution, cancelled))
         given(rollingPaperMessageRepository.findAllByContributionIdIn(listOf(CONTRIBUTION_ID))).willReturn(
             listOf(RollingPaperMessage(CONTRIBUTION_ID, "축하해!", "LIME", photoUrl = "https://image.example.com/photo.jpg")),
@@ -138,7 +138,8 @@ class ContributionThankCardServiceTest {
         val guest = contribution(participantUserId = null).withId(CONTRIBUTION_ID + 1)
         listOf(member, guest).forEach { setBaseField(it, "createdAt", NOW) }
         given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(surpriseFunding()))
-        given(contributionRepository.findAllByFundingIdOrderByCreatedAtAscIdAsc(FUNDING_ID)).willReturn(listOf(member, guest))
+        given(contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(FUNDING_ID, ContributionStatus.CANCELLED))
+            .willReturn(listOf(member, guest))
         given(rollingPaperMessageRepository.findAllByContributionIdIn(listOf(CONTRIBUTION_ID, CONTRIBUTION_ID + 1)))
             .willReturn(emptyList())
         given(thankCardRepository.findAllByContributionIdIn(listOf(CONTRIBUTION_ID, CONTRIBUTION_ID + 1)))
@@ -160,7 +161,7 @@ class ContributionThankCardServiceTest {
         val withoutMessage = contribution().withId(CONTRIBUTION_ID + 1)
         listOf(voiceAndSticker, withoutMessage).forEach { setBaseField(it, "createdAt", NOW) }
         given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(surpriseFunding()))
-        given(contributionRepository.findAllByFundingIdOrderByCreatedAtAscIdAsc(FUNDING_ID))
+        given(contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(FUNDING_ID, ContributionStatus.CANCELLED))
             .willReturn(listOf(voiceAndSticker, withoutMessage))
         given(rollingPaperMessageRepository.findAllByContributionIdIn(listOf(CONTRIBUTION_ID, CONTRIBUTION_ID + 1))).willReturn(
             listOf(
@@ -190,8 +191,8 @@ class ContributionThankCardServiceTest {
     @Test
     fun `참여가 모두 취소됐으면 메시지와 감사카드를 조회하지 않고 빈 목록을 반환한다`() {
         given(fundingRepository.findById(FUNDING_ID)).willReturn(Optional.of(surpriseFunding()))
-        given(contributionRepository.findAllByFundingIdOrderByCreatedAtAscIdAsc(FUNDING_ID))
-            .willReturn(listOf(contribution().withId(CONTRIBUTION_ID).also { it.cancel() }))
+        given(contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(FUNDING_ID, ContributionStatus.CANCELLED))
+            .willReturn(emptyList())
 
         val response = service.getSurpriseThankCardFriends(RECIPIENT_ID, FUNDING_ID)
 
