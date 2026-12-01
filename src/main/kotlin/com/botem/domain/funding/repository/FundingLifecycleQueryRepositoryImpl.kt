@@ -72,6 +72,7 @@ class FundingLifecycleQueryRepositoryImpl(
                 ProfileFundingTypeProjection::class.java,
                 profileUserId,
                 funding.get<FundingType>("type"),
+                funding.get<LocalDateTime>("deadline"),
             ),
         ).distinct(true)
             .where(

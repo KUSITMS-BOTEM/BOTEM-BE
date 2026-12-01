@@ -58,6 +58,7 @@ interface FriendControllerDocs {
             fundingInProgress는 친구가 연 생일 펀딩이 진행 중이면 true입니다('펀딩 중' 배지).
             surpriseFundingInProgress는 친구가 받는 사람이고 프로필 노출에 동의한 공개 전 서프라이즈가 있으면 true입니다('서프라이즈 펀딩중' 배지).
             두 값은 친구 프로필 조회의 fundings와 같은 기준이며, 친구가 나에게 여는 서프라이즈는 반영하지 않습니다.
+            fundingDeadline은 진행 중인 생일 펀딩의 마감 시각(연장 반영, 여러 개면 가장 빠른 것)이며 없으면 null입니다. 마감 시각에 맞춰 다시 조회할 때 씁니다.
         """,
     )
     @ApiResponses(
@@ -170,7 +171,8 @@ interface FriendControllerDocs {
                     "birthdayDday": 3,
                     "wishCount": 3,
                     "fundingInProgress": true,
-                    "surpriseFundingInProgress": false
+                    "surpriseFundingInProgress": false,
+                    "fundingDeadline": "2026-10-30T23:59:59"
                   }
                 ],
                 "friends": [
@@ -182,7 +184,8 @@ interface FriendControllerDocs {
                     "birthdayDday": 3,
                     "wishCount": 3,
                     "fundingInProgress": true,
-                    "surpriseFundingInProgress": false
+                    "surpriseFundingInProgress": false,
+                    "fundingDeadline": "2026-10-30T23:59:59"
                   },
                   {
                     "userId": 3,
@@ -192,7 +195,8 @@ interface FriendControllerDocs {
                     "birthdayDday": null,
                     "wishCount": 0,
                     "fundingInProgress": false,
-                    "surpriseFundingInProgress": true
+                    "surpriseFundingInProgress": true,
+                    "fundingDeadline": null
                   }
                 ]
               },

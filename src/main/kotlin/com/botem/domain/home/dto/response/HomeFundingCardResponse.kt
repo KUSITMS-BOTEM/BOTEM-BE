@@ -1,6 +1,7 @@
 package com.botem.domain.home.dto.response
 
 import com.botem.domain.funding.entity.FundingType
+import java.time.LocalDateTime
 
 data class HomeFundingCardResponse(
     val fundingId: Long,
@@ -22,4 +23,6 @@ data class HomeFundingCardResponse(
     val earlyOpenable: Boolean = false,
     // 서프라이즈 카드의 진행 단계. 생일 펀딩은 null
     val surpriseStage: SurpriseStage? = null,
+    // 연장이 반영된 마감 시각. FE가 카드를 다시 조회할 시점을 잡는 데 쓴다
+    val deadline: LocalDateTime,
 )

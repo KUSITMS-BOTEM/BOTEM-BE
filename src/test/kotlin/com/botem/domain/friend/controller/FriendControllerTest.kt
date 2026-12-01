@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.LocalDateTime
 import java.time.MonthDay
 
 @WebMvcTest(controllers = [FriendController::class])
@@ -83,6 +84,7 @@ class FriendControllerTest {
             wishCount = 2,
             fundingInProgress = true,
             surpriseFundingInProgress = false,
+            fundingDeadline = LocalDateTime.of(2026, 10, 30, 23, 59, 59),
         )
         given(friendService.getFriends(USER_ID)).willReturn(
             FriendListResponse(totalCount = 1, upcomingBirthdayFriends = listOf(friend), friends = listOf(friend)),
@@ -97,6 +99,7 @@ class FriendControllerTest {
             .andExpect(jsonPath("$.data.friends[0].wishCount").value(2))
             .andExpect(jsonPath("$.data.friends[0].fundingInProgress").value(true))
             .andExpect(jsonPath("$.data.friends[0].surpriseFundingInProgress").value(false))
+            .andExpect(jsonPath("$.data.friends[0].fundingDeadline").value("2026-10-30T23:59:59"))
     }
 
     @Test

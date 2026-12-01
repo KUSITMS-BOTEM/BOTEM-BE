@@ -3,6 +3,7 @@ package com.botem.domain.product.dto.response
 import com.botem.domain.product.entity.ProductCategory
 import com.botem.domain.product.entity.RecommendedProduct
 import com.botem.domain.product.entity.RecommendedProductStatus
+import java.time.LocalDateTime
 
 data class RecommendedProductResponse(
     val id: Long,
@@ -18,6 +19,8 @@ data class RecommendedProductResponse(
     // 그 위시로 내가 연 펀딩이 끝나지 않았으면 그 펀딩 ID
     val fundingId: Long?,
     val fundingInProgress: Boolean,
+    // fundingId 펀딩의 마감 시각. FE가 '펀딩 중' 배지를 다시 조회할 시점을 잡는 데 쓴다
+    val deadline: LocalDateTime?,
 ) {
     companion object {
         fun from(
@@ -25,6 +28,7 @@ data class RecommendedProductResponse(
             wishId: Long? = null,
             fundingId: Long? = null,
             fundingInProgress: Boolean = false,
+            deadline: LocalDateTime? = null,
         ): RecommendedProductResponse =
             RecommendedProductResponse(
                 id = product.id,
@@ -38,6 +42,7 @@ data class RecommendedProductResponse(
                 wishId = wishId,
                 fundingId = fundingId,
                 fundingInProgress = fundingInProgress,
+                deadline = deadline,
             )
     }
 }

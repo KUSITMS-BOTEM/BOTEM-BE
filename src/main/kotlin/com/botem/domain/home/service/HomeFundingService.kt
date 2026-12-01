@@ -125,6 +125,7 @@ class HomeFundingService(
                 summary.confirmedAmount >= funding.targetAmount &&
                 summary.pendingCount == 0L,
             surpriseStage = if (funding.type == FundingType.SURPRISE) surpriseStageOf(funding, now) else null,
+            deadline = funding.deadline,
         )
     }
 

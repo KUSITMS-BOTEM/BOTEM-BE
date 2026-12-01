@@ -25,6 +25,7 @@ interface RecommendedProductControllerDocs {
             화면 분기: 위시에 추가한 상품은 wishId != null && fundingId == null, 펀딩중은 fundingInProgress == true입니다.
             fundingInProgress는 마감일 전이고 조기 마감·결과 열기를 하지 않은 펀딩이면 true이며,
             마감 후에도 fundingId는 완료·취소 전까지 유지됩니다.
+            deadline은 fundingId 펀딩의 마감 시각(연장 반영)이며 fundingId가 null이면 null입니다. 마감 시각에 맞춰 다시 조회할 때 씁니다.
         """,
     )
     @ApiResponses(
@@ -57,6 +58,7 @@ interface RecommendedProductControllerDocs {
             화면 분기: 위시에 추가한 상품은 wishId != null && fundingId == null, 펀딩중은 fundingInProgress == true입니다.
             fundingInProgress는 마감일 전이고 조기 마감·결과 열기를 하지 않은 펀딩이면 true이며,
             마감 후에도 fundingId는 완료·취소 전까지 유지됩니다.
+            deadline은 fundingId 펀딩의 마감 시각(연장 반영)이며 fundingId가 null이면 null입니다. 마감 시각에 맞춰 다시 조회할 때 씁니다.
         """,
     )
     @ApiResponses(
@@ -93,7 +95,8 @@ interface RecommendedProductControllerDocs {
                   "status": "ON_SALE",
                   "wishId": 21,
                   "fundingId": null,
-                  "fundingInProgress": false
+                  "fundingInProgress": false,
+                  "deadline": null
                 }
               ],
               "error": null
@@ -114,7 +117,8 @@ interface RecommendedProductControllerDocs {
                 "status": "ON_SALE",
                 "wishId": 21,
                 "fundingId": 7,
-                "fundingInProgress": true
+                "fundingInProgress": true,
+                "deadline": "2026-12-10T23:59:59"
               },
               "error": null
             }

@@ -104,6 +104,8 @@ class RecommendedProductServiceTest {
         assertEquals(funding.id, responses.getValue(inFunding.id).fundingId)
         assertTrue(responses.getValue(inFunding.id).fundingInProgress)
         assertFalse(responses.getValue(inWish.id).fundingInProgress)
+        assertEquals(funding.deadline, responses.getValue(inFunding.id).deadline)
+        assertNull(responses.getValue(inWish.id).deadline)
     }
 
     @Test

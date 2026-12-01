@@ -20,6 +20,7 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.MonthDay
 import java.time.ZoneId
 import java.util.Optional
@@ -151,6 +152,7 @@ class HomeNoFundingServiceTest {
             confirmedPercentage = 50,
             pendingPercentage = 10,
             pendingContributionCount = 1L,
+            deadline = LocalDateTime.of(2026, 11, 15, 23, 59, 59),
         )
 
     private fun wishPageRequest(): PageRequest =

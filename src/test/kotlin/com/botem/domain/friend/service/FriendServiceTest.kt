@@ -25,6 +25,7 @@ import java.time.ZoneId
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -238,6 +239,7 @@ class FriendServiceTest {
             .forEach { befriend(me, it) }
         fundingRepository.saveAll(
             listOf(
+                funding(ownerId = birthdayFriend.id, deadline = NOW.plusDays(5)),
                 funding(ownerId = birthdayFriend.id, deadline = NOW.plusDays(3)),
                 funding(ownerId = me.id, recipientId = surpriseFriend.id, deadline = NOW.plusDays(3)),
                 // 받는 사람 프로필에 알리지 않기로 한 서프라이즈는 배지도 숨긴다
@@ -248,14 +250,19 @@ class FriendServiceTest {
             ),
         )
 
-        val badges = friendService.getFriends(me.id).friends
-            .associate { it.name to (it.fundingInProgress to it.surpriseFundingInProgress) }
+        val friends = friendService.getFriends(me.id).friends
+        val badges = friends.associate { it.name to (it.fundingInProgress to it.surpriseFundingInProgress) }
+        val deadlines = friends.associate { it.name to it.fundingDeadline }
 
         assertEquals(true to false, badges["가영"])
         assertEquals(false to true, badges["나연"])
         assertEquals(false to false, badges["다은"])
         assertEquals(false to false, badges["라희"])
         assertEquals(false to false, badges["마루"])
+        // 진행 중인 생일 펀딩이 여러 개면 가장 먼저 끝나는 마감 시각을, 서프라이즈만 있으면 null을 준다
+        assertEquals(NOW.plusDays(3), deadlines["가영"])
+        assertNull(deadlines["나연"])
+        assertNull(deadlines["마루"])
     }
 
     @Test

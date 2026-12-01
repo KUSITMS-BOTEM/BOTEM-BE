@@ -4,6 +4,7 @@ import com.botem.domain.friend.repository.projection.FriendProjection
 import com.botem.domain.user.entity.daysUntilNextBirthday
 import com.fasterxml.jackson.annotation.JsonFormat
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.MonthDay
 
 data class FriendResponse(
@@ -16,6 +17,8 @@ data class FriendResponse(
     val wishCount: Long,
     val fundingInProgress: Boolean,
     val surpriseFundingInProgress: Boolean,
+    // 진행 중인 생일 펀딩의 마감 시각(여러 개면 가장 빠른 것). FE가 배지를 다시 조회할 시점을 잡는 데 쓴다
+    val fundingDeadline: LocalDateTime?,
 ) {
     companion object {
         fun from(
@@ -23,6 +26,7 @@ data class FriendResponse(
             today: LocalDate,
             fundingInProgress: Boolean,
             surpriseFundingInProgress: Boolean,
+            fundingDeadline: LocalDateTime?,
         ): FriendResponse =
             FriendResponse(
                 userId = friend.userId,
@@ -34,6 +38,7 @@ data class FriendResponse(
                 wishCount = friend.wishCount,
                 fundingInProgress = fundingInProgress,
                 surpriseFundingInProgress = surpriseFundingInProgress,
+                fundingDeadline = fundingDeadline,
             )
     }
 }
