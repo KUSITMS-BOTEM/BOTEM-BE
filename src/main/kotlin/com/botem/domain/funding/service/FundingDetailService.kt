@@ -5,13 +5,11 @@ import com.botem.domain.funding.dto.response.FundingDetailParticipantResponse
 import com.botem.domain.funding.dto.response.FundingDetailProductResponse
 import com.botem.domain.funding.dto.response.FundingDetailResponse
 import com.botem.domain.funding.dto.response.FundingDisplayStatus
-import com.botem.domain.funding.entity.Contribution
 import com.botem.domain.funding.entity.ContributionStatus
 import com.botem.domain.funding.entity.Funding
 import com.botem.domain.funding.entity.FundingStatus
 import com.botem.domain.funding.entity.GiftVerificationStatus
 import com.botem.domain.funding.exception.FundingErrorCode
-import com.botem.domain.funding.repository.ContributionRepository
 import com.botem.domain.funding.repository.FundingRepository
 import com.botem.domain.funding.repository.GiftVerificationRepository
 import com.botem.domain.user.repository.UserRepository
@@ -26,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class FundingDetailService(
     private val fundingRepository: FundingRepository,
-    private val contributionRepository: ContributionRepository,
+    private val fundingContributionReadService: FundingContributionReadService,
     private val userRepository: UserRepository,
     private val giftVerificationRepository: GiftVerificationRepository,
     private val clock: Clock,
@@ -43,13 +41,10 @@ class FundingDetailService(
             throw BusinessException(FundingErrorCode.SURPRISE_NOT_REVEALED)
         }
 
-        val contributions = contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(
-            fundingId,
-            ContributionStatus.CANCELLED,
-        )
-        val confirmedAmount = contributions.sumAmount(ContributionStatus.CONFIRMED)
-        val pendingAmount = contributions.sumAmount(ContributionStatus.PENDING_CONFIRMATION)
-        val participants = toParticipants(contributions)
+        val contributionRead = fundingContributionReadService.readActiveContributions(fundingId)
+        val confirmedAmount = contributionRead.amountOf(ContributionStatus.CONFIRMED)
+        val pendingAmount = contributionRead.amountOf(ContributionStatus.PENDING_CONFIRMATION)
+        val participants = toParticipants(contributionRead)
 
         val displayStatus = displayStatus(funding, confirmedAmount, now)
         val beforeDeadline = funding.deadline.isAfter(now)
@@ -104,23 +99,15 @@ class FundingDetailService(
     }
 
     // 로그인 참여자는 사용자 기준으로 첫 참여만 남기고, 비로그인 참여는 각각 한 명으로 센다
-    private fun toParticipants(contributions: List<Contribution>): List<FundingDetailParticipantResponse> {
-        val seenUserIds = mutableSetOf<Long>()
-        val firstContributions = contributions.filter { contribution ->
-            contribution.participantUserId?.let(seenUserIds::add) ?: true
-        }
-        val profileImageUrls = userRepository.findAllById(seenUserIds)
-            .associate { it.id to it.profileImageUrl }
-
-        return firstContributions.mapIndexed { index, contribution ->
+    private fun toParticipants(contributionRead: FundingContributionReadModel): List<FundingDetailParticipantResponse> =
+        contributionRead.firstContributionsByParticipant().mapIndexed { index, contribution ->
             FundingDetailParticipantResponse(
                 order = index + 1,
                 name = contribution.participantName,
-                profileImageUrl = contribution.participantUserId?.let(profileImageUrls::get),
+                profileImageUrl = contributionRead.profileImageUrlOf(contribution),
                 contributedDate = contribution.createdAt.auditTimeToKorea().toLocalDate(),
             )
         }
-    }
 
     private fun displayStatus(
         funding: Funding,
@@ -138,9 +125,6 @@ class FundingDetailService(
             }
             else -> FundingDisplayStatus.GIFT_PREPARING
         }
-
-    private fun List<Contribution>.sumAmount(status: ContributionStatus): Long =
-        filter { it.status == status }.sumOf(Contribution::amount)
 
     companion object {
         private val PARTICIPATABLE_STATUSES = setOf(FundingStatus.FUNDING, FundingStatus.CLOSED)

@@ -16,8 +16,6 @@ import com.botem.domain.funding.repository.ContributionThankCardRepository
 import com.botem.domain.funding.repository.FundingRepository
 import com.botem.domain.funding.repository.RollingPaperMessageRepository
 import com.botem.domain.funding.repository.projection.FundingContributionSummary
-import com.botem.domain.user.entity.User
-import com.botem.domain.user.repository.UserRepository
 import com.botem.global.exception.BusinessException
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers
@@ -41,16 +39,22 @@ class FundingResultServiceTest {
     private val contributionRepository = mock(ContributionRepository::class.java)
     private val rollingPaperMessageRepository = mock(RollingPaperMessageRepository::class.java)
     private val contributionThankCardRepository = mock(ContributionThankCardRepository::class.java)
-    private val userRepository = mock(UserRepository::class.java)
+    private val fundingContributionReadService = mock(FundingContributionReadService::class.java)
     private val service = FundingResultService(
         fundingRepository = fundingRepository,
         contributionRepository = contributionRepository,
+        fundingContributionReadService = fundingContributionReadService,
         rollingPaperMessageRepository = rollingPaperMessageRepository,
         contributionThankCardRepository = contributionThankCardRepository,
-        userRepository = userRepository,
         fundingContributionCloser = FundingContributionCloser(contributionRepository),
         clock = Clock.fixed(Instant.parse("2026-11-14T15:00:00Z"), ZoneId.of("Asia/Seoul")),
     )
+
+    init {
+        given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
+            FundingContributionReadModel(emptyList(), emptyMap()),
+        )
+    }
 
     @Test
     fun `개설자가 마감된 생일 펀딩 결과를 조회한다`() {
@@ -272,10 +276,13 @@ class FundingResultServiceTest {
         val funding = funding()
         val member = contribution(id = 21L, userId = MEMBER_ID, name = "서준", status = ContributionStatus.CONFIRMED)
         val guest = contribution(id = 22L, userId = null, name = "서아", status = ContributionStatus.MESSAGE_ONLY)
-        val cancelled = contribution(id = 23L, userId = null, name = "도윤", status = ContributionStatus.CANCELLED)
         given(fundingRepository.findByIdForUpdate(FUNDING_ID)).willReturn(funding)
-        given(contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(FUNDING_ID, ContributionStatus.CANCELLED))
-            .willReturn(listOf(member, guest))
+        given(fundingContributionReadService.readActiveContributions(FUNDING_ID)).willReturn(
+            FundingContributionReadModel(
+                listOf(member, guest),
+                mapOf(MEMBER_ID to "https://image.example.com/profile.jpg"),
+            ),
+        )
         given(rollingPaperMessageRepository.findAllByContributionIdIn(listOf(21L, 22L))).willReturn(
             listOf(
                 RollingPaperMessage(
@@ -290,13 +297,6 @@ class FundingResultServiceTest {
         given(contributionThankCardRepository.findAllByContributionIdIn(listOf(21L, 22L))).willReturn(
             listOf(ContributionThankCard(contributionId = 21L, senderUserId = USER_ID, message = "고마워", sentAt = NOW)),
         )
-        given(userRepository.findAllById(setOf(MEMBER_ID))).willReturn(
-            listOf(
-                User(kakaoId = 7L, nickname = "서준", profileImageUrl = "https://image.example.com/profile.jpg")
-                    .also { setField(it, "id", MEMBER_ID) },
-            ),
-        )
-
         val contributions = service.getResult(USER_ID, FUNDING_ID).contributions
 
         assertEquals(listOf(21L, 22L), contributions.map { it.contributionId })

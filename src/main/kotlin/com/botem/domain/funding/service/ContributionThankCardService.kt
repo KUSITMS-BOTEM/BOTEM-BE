@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional
 class ContributionThankCardService(
     private val fundingRepository: FundingRepository,
     private val contributionRepository: ContributionRepository,
+    private val fundingContributionReadService: FundingContributionReadService,
     private val contributionThankCardRepository: ContributionThankCardRepository,
     private val rollingPaperMessageRepository: RollingPaperMessageRepository,
     private val userRepository: UserRepository,
@@ -164,10 +165,8 @@ class ContributionThankCardService(
             throw BusinessException(FundingErrorCode.SURPRISE_NOT_OPENED)
         }
 
-        val contributions = contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(
-            fundingId,
-            ContributionStatus.CANCELLED,
-        )
+        val contributionRead = fundingContributionReadService.readActiveContributions(fundingId)
+        val contributions = contributionRead.contributions
         if (contributions.isEmpty()) {
             return SurpriseThankCardFriendsResponse(fundingId, emptyList())
         }
@@ -176,17 +175,13 @@ class ContributionThankCardService(
             .associateBy { it.contributionId }
         val thankCardContributionIds = contributionThankCardRepository.findAllByContributionIdIn(contributionIds)
             .mapTo(mutableSetOf()) { it.contributionId }
-        val profileImageUrlsByUserId = userRepository.findAllById(
-            contributions.mapNotNull(Contribution::participantUserId).distinct(),
-        ).associate { it.id to it.profileImageUrl }
-
         return SurpriseThankCardFriendsResponse(
             fundingId = fundingId,
             friends = contributions.map { contribution ->
                 SurpriseThankCardFriendResponse(
                     contributionId = contribution.id,
                     name = contribution.participantName,
-                    profileImageUrl = contribution.participantUserId?.let(profileImageUrlsByUserId::get),
+                    profileImageUrl = contributionRead.profileImageUrlOf(contribution),
                     organizer = contribution.participantUserId == funding.ownerId,
                     messageTypes = messageTypesOf(messagesByContributionId[contribution.id]),
                     contributedDate = contribution.createdAt.auditTimeToKorea().toLocalDate(),

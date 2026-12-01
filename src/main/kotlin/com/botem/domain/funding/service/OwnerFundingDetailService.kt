@@ -11,7 +11,6 @@ import com.botem.domain.funding.entity.ContributionThankCard
 import com.botem.domain.funding.entity.Funding
 import com.botem.domain.funding.entity.FundingStatus
 import com.botem.domain.funding.exception.FundingErrorCode
-import com.botem.domain.funding.repository.ContributionRepository
 import com.botem.domain.funding.repository.ContributionThankCardRepository
 import com.botem.domain.funding.repository.FundingRepository
 import com.botem.domain.funding.repository.RollingPaperMessageRepository
@@ -28,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class OwnerFundingDetailService(
     private val fundingRepository: FundingRepository,
-    private val contributionRepository: ContributionRepository,
+    private val fundingContributionReadService: FundingContributionReadService,
     private val contributionThankCardRepository: ContributionThankCardRepository,
     private val rollingPaperMessageRepository: RollingPaperMessageRepository,
     private val userRepository: UserRepository,
@@ -45,19 +44,17 @@ class OwnerFundingDetailService(
             throw BusinessException(FundingErrorCode.FUNDING_OWNER_ONLY)
         }
 
-        val contributions = contributionRepository.findAllByFundingIdAndStatusNotOrderByCreatedAtAscIdAsc(
-            fundingId,
-            ContributionStatus.CANCELLED,
-        )
-        val confirmedAmount = contributions.sumAmount(ContributionStatus.CONFIRMED)
+        val contributionRead = fundingContributionReadService.readActiveContributions(fundingId)
+        val contributions = contributionRead.contributions
+        val confirmedAmount = contributionRead.amountOf(ContributionStatus.CONFIRMED)
         val thankCardsByContributionId = if (contributions.isEmpty()) {
             emptyMap()
         } else {
             contributionThankCardRepository.findAllByContributionIdIn(contributions.map(Contribution::id))
                 .associateBy { it.contributionId }
         }
-        val participants = toParticipants(contributions, thankCardsByContributionId)
-        val participantCount = participants.maxOfOrNull(OwnerFundingParticipantResponse::order) ?: 0
+        val participants = toParticipants(contributionRead, thankCardsByContributionId)
+        val participantCount = contributionRead.participantCount()
 
         val beforeDeadline = funding.deadline.isAfter(now)
         val inProgress = beforeDeadline && funding.status in IN_PROGRESS_STATUSES && funding.earlyClosedAt == null
@@ -89,10 +86,10 @@ class OwnerFundingDetailService(
             confirmedAmount = confirmedAmount,
             confirmedPercentage = progressPercentage(confirmedAmount, funding.targetAmount),
             pendingPercentage = progressPercentage(
-                contributions.sumAmount(ContributionStatus.PENDING_CONFIRMATION),
+                contributionRead.amountOf(ContributionStatus.PENDING_CONFIRMATION),
                 funding.targetAmount,
             ),
-            pendingContributionCount = contributions.count { it.status == ContributionStatus.PENDING_CONFIRMATION },
+            pendingContributionCount = contributionRead.countOf(ContributionStatus.PENDING_CONFIRMATION),
             targetReached = targetReached,
             extended = funding.extensionCount > 0,
             earlyClosedAt = funding.earlyClosedAt,
@@ -117,24 +114,19 @@ class OwnerFundingDetailService(
 
     // 로그인 참여자는 첫 참여 순서를 공유하고, 비로그인 참여는 각각 한 명으로 센다
     private fun toParticipants(
-        contributions: List<Contribution>,
+        contributionRead: FundingContributionReadModel,
         thankCardsByContributionId: Map<Long, ContributionThankCard>,
     ): List<OwnerFundingParticipantResponse> {
-        val userIds = contributions.mapNotNull(Contribution::participantUserId).toSet()
-        val profileImageUrls = userRepository.findAllById(userIds).associate { it.id to it.profileImageUrl }
-        val orderByUserId = mutableMapOf<Long, Int>()
-        var nextOrder = 1
+        val orderByContributionId = contributionRead.participantOrderByContributionId()
 
-        return contributions.map { contribution ->
-            val userId = contribution.participantUserId
-            val order = if (userId == null) nextOrder++ else orderByUserId.getOrPut(userId) { nextOrder++ }
+        return contributionRead.contributions.map { contribution ->
             val thankCard = thankCardsByContributionId[contribution.id]
 
             OwnerFundingParticipantResponse(
                 contributionId = contribution.id,
-                order = order,
+                order = orderByContributionId.getValue(contribution.id),
                 name = contribution.participantName,
-                profileImageUrl = userId?.let(profileImageUrls::get),
+                profileImageUrl = contributionRead.profileImageUrlOf(contribution),
                 status = contribution.status,
                 participatedAt = contribution.createdAt.auditTimeToKorea(),
                 thankCardSent = thankCard != null,
@@ -142,9 +134,6 @@ class OwnerFundingDetailService(
             )
         }
     }
-
-    private fun List<Contribution>.sumAmount(status: ContributionStatus): Long =
-        filter { it.status == status }.sumOf(Contribution::amount)
 
     companion object {
         private val IN_PROGRESS_STATUSES = setOf(FundingStatus.FUNDING, FundingStatus.CLOSED)
