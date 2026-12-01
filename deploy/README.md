@@ -69,7 +69,7 @@ sudo certbot --nginx -d api.botem.site -d api.botem.me --expand
 
 | 구분 | 이름 |
 |---|---|
-| AWS | `AWS_ROLE_ARN`, `AWS_REGION`, `ECR_REPOSITORY`, `EC2_SECURITY_GROUP_ID` |
+| AWS | `AWS_ROLE_ARN`, `AWS_REGION`, `ECR_REPOSITORY`, `EC2_SECURITY_GROUP_ID`, `RDS_INSTANCE_ID` (배포 전 스냅샷 대상 DB 식별자) |
 | SSH | `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, `EC2_KNOWN_HOSTS` (`ssh-keyscan <host>` 결과를 확인 후 등록) |
 | 앱 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI`, `KAKAO_ALLOWED_REDIRECT_URIS` (쉼표로 구분, 카카오 콘솔 Redirect URI와 일치), `JWT_SECRET`, `PAYOUT_ACCOUNT_ENCRYPTION_KEY`, `AUTH_COOKIE_DOMAIN` (`.botem.me`), `SENTRY_DSN` (Sentry `botem-be` 프로젝트 DSN) |
 | 공개 URL | `WISH_PROFILE_BASE_URL` (`https://botem.me`), `FUNDING_SHARE_BASE_URL` (`https://botem.me/share`), `CONTRIBUTION_THANK_CARD_BASE_URL` (`https://botem.me/thank-cards`) |
@@ -80,9 +80,11 @@ sudo certbot --nginx -d api.botem.site -d api.botem.me --expand
 
 전환 중에는 이전 버전이 새 스키마로 동작합니다. 컬럼 삭제나 이름 변경은 컬럼 추가 → 코드 전환 → 다음 배포에서 삭제 순서로 나눕니다.
 
+마이그레이션 파일이 마지막 성공 배포와 달라진 배포는 `botem-predeploy-<UTC 시각>-<커밋>` 스냅샷을 만들고 사용 가능해진 뒤에 배포합니다. 스냅샷을 만들지 못하면 배포하지 않습니다. 배포 전 스냅샷은 최근 5개만 남깁니다.
+
 ## 롤백
 
-워크플로를 이전 커밋에서 다시 실행하거나, EC2에서 이전 이미지 태그로 실행합니다. Flyway로 바뀐 스키마는 되돌아가지 않습니다.
+워크플로를 이전 커밋에서 다시 실행하거나, EC2에서 이전 이미지 태그로 실행합니다. Flyway로 바뀐 스키마는 되돌아가지 않습니다. 스키마나 데이터를 되돌려야 하면 [DB 복구 런북](../docs/runbook/db-recovery.md)을 따릅니다.
 
 ```bash
 bash ~/botem/deploy.sh <ECR 이미지>:<이전 커밋 SHA>
