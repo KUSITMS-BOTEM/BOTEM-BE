@@ -10,6 +10,7 @@ import com.botem.domain.funding.service.FundingContributionReadService
 import com.botem.domain.user.entity.User
 import com.botem.domain.user.repository.UserRepository
 import com.botem.global.config.JpaAuditingConfig
+import jakarta.persistence.EntityManager
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import kotlin.test.assertFalse
@@ -40,6 +41,9 @@ class MemberParticipationPersistenceTest {
 
     @Autowired
     private lateinit var sessionFactory: SessionFactory
+
+    @Autowired
+    private lateinit var entityManager: EntityManager
 
     @Test
     fun `취소하지 않은 회원 보탬만 참여로 세고, 연장 시각 이후 보탬만 따로 셀 수 있다`() {
@@ -84,17 +88,24 @@ class MemberParticipationPersistenceTest {
     fun `활성 보탬 Projection은 취소 보탬을 제외하고 같은 생성 시각에는 ID 순서와 프로필을 반환한다`() {
         val funding = saveFunding()
         val member = userRepository.saveAndFlush(User(kakaoId = 100L, nickname = "하린", profileImageUrl = "https://image.example.com/profile.jpg"))
-        val first = contribution(funding.id, member.id, ContributionStatus.MESSAGE_ONLY)
-        val cancelled = contribution(funding.id, CANCELLED_MEMBER_ID, ContributionStatus.AWAITING_TRANSFER).also { it.cancel() }
-        val guest = contribution(funding.id, null, ContributionStatus.MESSAGE_ONLY)
-        listOf(first, cancelled, guest).forEach { setCreatedAt(it, NOW) }
-        contributionRepository.saveAndFlush(first)
-        contributionRepository.saveAndFlush(cancelled)
-        contributionRepository.saveAndFlush(guest)
+        val first = contributionRepository.saveAndFlush(contribution(funding.id, member.id, ContributionStatus.MESSAGE_ONLY))
+        val cancelled = contributionRepository.saveAndFlush(
+            contribution(funding.id, CANCELLED_MEMBER_ID, ContributionStatus.AWAITING_TRANSFER).also { it.cancel() },
+        )
+        val guest = contributionRepository.saveAndFlush(contribution(funding.id, null, ContributionStatus.MESSAGE_ONLY))
+        entityManager.createNativeQuery(
+            "UPDATE contributions SET created_at = ?1 WHERE id IN (?2, ?3, ?4)",
+        ).setParameter(1, NOW)
+            .setParameter(2, first.id)
+            .setParameter(3, cancelled.id)
+            .setParameter(4, guest.id)
+            .executeUpdate()
+        entityManager.clear()
 
         val projections = contributionRepository.findActiveReadProjectionsByFundingId(funding.id)
 
         assertEquals(listOf(first.id, guest.id), projections.map { it.contributionId })
+        assertEquals(listOf(NOW, NOW), projections.map { it.createdAt })
         assertEquals(listOf(ContributionStatus.MESSAGE_ONLY.name, ContributionStatus.MESSAGE_ONLY.name), projections.map { it.status })
     }
 
@@ -113,13 +124,6 @@ class MemberParticipationPersistenceTest {
         assertEquals(2L, statistics.prepareStatementCount)
         assertEquals(1, readModel.contributions.size)
         assertEquals("https://image.example.com/profile.jpg", readModel.contributions.single().profileImageUrl)
-    }
-
-    private fun setCreatedAt(contribution: Contribution, createdAt: LocalDateTime) {
-        contribution.javaClass.superclass.getDeclaredField("createdAt").apply {
-            isAccessible = true
-            set(contribution, createdAt)
-        }
     }
 
     private fun exists(fundingId: Long, userId: Long): Boolean =
