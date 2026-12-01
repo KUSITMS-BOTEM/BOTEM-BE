@@ -37,6 +37,8 @@ interface HomeControllerDocs {
             earlyOpenable은 마감 전이지만 확정 금액이 목표에 닿았고 확인 대기가 0건이라 지금 결과를 열 수 있는 생일 펀딩이면 true입니다.
             true면 '마감일이 아직 안 지났지만 지금 펑! 열까요?' 카드를 보여주고 결과 조회·팡 열기 API를 바로 호출할 수 있습니다.
             surpriseStage는 서프라이즈 카드의 단계로 IN_PROGRESS(진행 중), GIFT_PREPARING(마감·조기 마감 후 선물 준비 전, SUR-PG-007), GIFT_PREPARED(선물 준비 완료, SUR-PG-008)이며 생일 펀딩은 null입니다.
+            deadline은 연장이 반영된 펀딩 마감 시각입니다. 화면 표시는 remainingDays·cardType으로 하고, 마감 시각에 맞춰 다시 조회할 때 씁니다.
+            서프라이즈 카드는 마감 시각에 surpriseStage가 바뀌고, 공개 시각에 홈에서 사라집니다.
         """,
     )
     @ApiResponses(
@@ -204,7 +206,8 @@ interface HomeControllerDocs {
                     "pendingContributionCount": 0,
                     "recipientName": null,
                     "earlyOpenable": false,
-                    "surpriseStage": null
+                    "surpriseStage": null,
+                    "deadline": "2026-11-06T23:59:59"
                   },
                   {
                     "fundingId": 13,
@@ -231,7 +234,8 @@ interface HomeControllerDocs {
                     "pendingContributionCount": 0,
                     "recipientName": null,
                     "earlyOpenable": false,
-                    "surpriseStage": null
+                    "surpriseStage": null,
+                    "deadline": "2026-11-01T23:59:59"
                   },
                   {
                     "fundingId": 15,
@@ -258,7 +262,8 @@ interface HomeControllerDocs {
                     "pendingContributionCount": 2,
                     "recipientName": "서준",
                     "earlyOpenable": false,
-                    "surpriseStage": "IN_PROGRESS"
+                    "surpriseStage": "IN_PROGRESS",
+                    "deadline": "2026-11-05T23:59:59"
                   }
                 ],
                 "activeFundingCount": 1,

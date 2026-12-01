@@ -74,7 +74,8 @@ interface AdminRecommendedProductControllerDocs {
                 "status": "ON_SALE",
                 "wishId": null,
                 "fundingId": null,
-                "fundingInProgress": false
+                "fundingInProgress": false,
+                "deadline": null
               },
               "error": null
             }
