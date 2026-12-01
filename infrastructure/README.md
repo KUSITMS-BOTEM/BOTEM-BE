@@ -35,7 +35,8 @@ terraform output -raw state_bucket
 ```
 
 - bootstrap State는 로컬 `terraform.tfstate`에만 있다(커밋하지 않음). State 버킷은 자기 자신의 State를 담을 수 없기 때문이다.
-- 로컬 State를 잃어도 버킷은 `prevent_destroy`로 보호된다. 다시 관리하려면 import한다.
+- `prevent_destroy`는 **Terraform이 버킷을 지우는 plan을 거부할 뿐**이다. 콘솔이나 CLI에서 직접 지우는 것은 막지 않는다. AWS 쪽에서는 버킷이 비어 있지 않으면 삭제가 거부되고(버전 관리로 이전 버전도 남는다), 그 이상의 보호는 없으므로 콘솔에서 이 버킷을 비우거나 지우지 않는다.
+- 로컬 State를 잃어도 버킷은 AWS에 그대로 남는다. 다시 Terraform으로 관리하려면 import한다.
   ```bash
   terraform import aws_s3_bucket.state <버킷 이름>
   # versioning, server_side_encryption_configuration, public_access_block, ownership_controls, policy, lifecycle_configuration도 같은 버킷 이름으로 import
@@ -64,7 +65,11 @@ terraform plan
 ## 3. lab 생성·제거 체크리스트
 
 1. 승인 요청: 만들 리소스, 시간당 비용, 예상 사용 시간
-2. `terraform -chdir=infrastructure/envs/lab plan -out=lab.tfplan` → `apply lab.tfplan`
+2. plan 결과를 승인받은 뒤 같은 plan 파일을 적용한다
+   ```bash
+   terraform -chdir=infrastructure/envs/lab plan -out=lab.tfplan
+   terraform -chdir=infrastructure/envs/lab apply lab.tfplan
+   ```
 3. 테스트
 4. 제거 전 `terraform -chdir=infrastructure/envs/lab state list`로 대상이 lab 리소스뿐인지 확인
 5. `terraform -chdir=infrastructure/envs/lab destroy` (승인 후)
