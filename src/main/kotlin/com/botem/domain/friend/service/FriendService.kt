@@ -93,20 +93,22 @@ class FriendService(
         val koreanOrder = Collator.getInstance(Locale.KOREAN)
         val friendProjections = friendshipRepository.findFriends(userId)
         // 친구 프로필과 같은 기준으로 배지를 붙인다. 목록을 보는 사람은 친구 본인이 아니므로 서프라이즈도 포함한다
-        val fundingTypesByFriendId = if (friendProjections.isEmpty()) {
+        val fundingsByFriendId = if (friendProjections.isEmpty()) {
             emptyMap()
         } else {
             fundingRepository.findProfileFundingTypes(friendProjections.map { it.userId }, now)
-                .groupBy({ it.userId }, { it.type })
+                .groupBy { it.userId }
         }
         val friends = friendProjections
             .map { friend ->
-                val fundingTypes = fundingTypesByFriendId[friend.userId].orEmpty()
+                val fundings = fundingsByFriendId[friend.userId].orEmpty()
+                val birthdayFundings = fundings.filter { it.type == FundingType.BIRTHDAY }
                 FriendResponse.from(
                     friend = friend,
                     today = now.toLocalDate(),
-                    fundingInProgress = FundingType.BIRTHDAY in fundingTypes,
-                    surpriseFundingInProgress = FundingType.SURPRISE in fundingTypes,
+                    fundingInProgress = birthdayFundings.isNotEmpty(),
+                    surpriseFundingInProgress = fundings.any { it.type == FundingType.SURPRISE },
+                    fundingDeadline = birthdayFundings.minOfOrNull { it.deadline },
                 )
             }
             .sortedWith(compareBy(koreanOrder) { it.name })

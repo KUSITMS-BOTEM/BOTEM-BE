@@ -98,7 +98,7 @@ class RecommendedProductService(
         return products.map { product ->
             val wishId = wishIdByProductId[product.id]
             val funding = wishId?.let(fundingByWishId::get)
-            RecommendedProductResponse.from(product, wishId, funding?.id, funding?.isInProgress(now) == true)
+            RecommendedProductResponse.from(product, wishId, funding?.id, funding?.isInProgress(now) == true, funding?.deadline)
         }
     }
 
