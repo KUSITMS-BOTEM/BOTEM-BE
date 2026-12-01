@@ -84,6 +84,31 @@ class FileUrlResolverTest {
     }
 
     @Test
+    fun `같은 시간대에 만든 Signed URL은 정시로 맞춘 같은 만료 시각을 쓴다`() {
+        val at0010 = resolver(cloudFrontProperties(), Clock.fixed(Instant.parse("2026-12-01T00:10:00Z"), ZoneOffset.UTC))
+        val at0059 = resolver(cloudFrontProperties(), Clock.fixed(Instant.parse("2026-12-01T00:59:59Z"), ZoneOffset.UTC))
+        val expectedExpires = Instant.parse("2026-12-01T02:00:00Z").epochSecond
+
+        val first = at0010.resolve(ROLLING_PAPER_URL)
+
+        assertTrue(first.contains("Expires=$expectedExpires"))
+        assertEquals(first, at0059.resolve(ROLLING_PAPER_URL))
+    }
+
+    @Test
+    fun `조회 응답으로 내려간 URL을 저장 형식으로 되돌린다`() {
+        val resolver = resolver(cloudFrontProperties())
+
+        val signed = resolver.resolve(ROLLING_PAPER_URL)
+        val presigned = resolver(FileDeliveryProperties(mode = FileDeliveryMode.PRESIGNED)).resolve(ROLLING_PAPER_URL)
+
+        assertEquals(ROLLING_PAPER_URL, resolver.toStoredUrl(signed))
+        assertEquals(ROLLING_PAPER_URL, resolver.toStoredUrl(presigned))
+        assertEquals(ROLLING_PAPER_URL, resolver.toStoredUrl(ROLLING_PAPER_URL))
+        assertEquals("https://evil.example.com/x.jpg?a=1", resolver.toStoredUrl("https://evil.example.com/x.jpg?a=1"))
+    }
+
+    @Test
     fun `cloudfront 모드에 필요한 설정이 없으면 시작하지 않는다`() {
         assertThrows<IllegalArgumentException> {
             FileDeliveryProperties(mode = FileDeliveryMode.CLOUDFRONT)
@@ -106,7 +131,7 @@ class FileUrlResolverTest {
         assertEquals(ROLLING_PAPER_URL, node["originalUrl"].asString())
     }
 
-    private fun resolver(properties: FileDeliveryProperties) =
+    private fun resolver(properties: FileDeliveryProperties, clock: Clock = this.clock) =
         FileUrlResolver(s3Properties, properties, s3Presigner, clock)
 
     private fun cloudFrontProperties() =
