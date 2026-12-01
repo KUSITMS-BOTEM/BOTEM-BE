@@ -391,24 +391,22 @@ interface FundingControllerDocs {
         SwaggerApiResponse(responseCode = "401", description = "인증 실패"),
         SwaggerApiResponse(
             responseCode = "403",
-            description = "일반 펀딩 개설자 또는 서프라이즈 수령자가 아님",
-            content = [
-                Content(
-                    examples = [
-                        ExampleObject(name = "FUNDING_003", summary = "일반 펀딩 개설자가 아님", value = FUNDING_OWNER_ONLY_EXAMPLE),
-                        ExampleObject(name = "FUNDING_015", summary = "서프라이즈 수령자가 아님", value = SURPRISE_RECIPIENT_ONLY_EXAMPLE),
-                    ],
-                ),
-            ],
+            description = "일반 펀딩 개설자가 아님",
+            content = [Content(examples = [ExampleObject(value = FUNDING_OWNER_ONLY_EXAMPLE)])],
         ),
         SwaggerApiResponse(
             responseCode = "404",
-            description = "펀딩, 위시 없음 또는 취소된 펀딩",
+            description = "펀딩, 위시 없음, 취소된 펀딩 또는 서프라이즈 수령자가 아니거나 공개 전",
             content = [
                 Content(
                     examples = [
                         ExampleObject(name = "FUNDING_002", summary = "펀딩 없음", value = FUNDING_NOT_FOUND_EXAMPLE),
                         ExampleObject(name = "WISH_002", summary = "위시 없음", value = WISH_NOT_FOUND_EXAMPLE),
+                        ExampleObject(
+                            name = "FUNDING_016",
+                            summary = "서프라이즈 수령자가 아니거나 공개 전",
+                            value = SURPRISE_REVEAL_NOT_AVAILABLE_EXAMPLE,
+                        ),
                     ],
                 ),
             ],
@@ -704,20 +702,24 @@ interface FundingControllerDocs {
         SwaggerApiResponse(responseCode = "401", description = "인증 실패"),
         SwaggerApiResponse(
             responseCode = "403",
-            description = "일반 펀딩 개설자 또는 서프라이즈 수령자가 아님",
-            content = [
-                Content(
-                    examples = [
-                        ExampleObject(name = "FUNDING_003", summary = "일반 펀딩 개설자가 아님", value = FUNDING_OWNER_ONLY_EXAMPLE),
-                        ExampleObject(name = "FUNDING_015", summary = "서프라이즈 수령자가 아님", value = SURPRISE_RECIPIENT_ONLY_EXAMPLE),
-                    ],
-                ),
-            ],
+            description = "일반 펀딩 개설자가 아님",
+            content = [Content(examples = [ExampleObject(value = FUNDING_OWNER_ONLY_EXAMPLE)])],
         ),
         SwaggerApiResponse(
             responseCode = "404",
-            description = "펀딩 없음 또는 취소된 펀딩",
-            content = [Content(examples = [ExampleObject(value = FUNDING_NOT_FOUND_EXAMPLE)])],
+            description = "펀딩 없음, 취소된 펀딩 또는 서프라이즈 수령자가 아님",
+            content = [
+                Content(
+                    examples = [
+                        ExampleObject(name = "FUNDING_002", summary = "펀딩 없음", value = FUNDING_NOT_FOUND_EXAMPLE),
+                        ExampleObject(
+                            name = "FUNDING_016",
+                            summary = "서프라이즈 수령자가 아님",
+                            value = SURPRISE_REVEAL_NOT_AVAILABLE_EXAMPLE,
+                        ),
+                    ],
+                ),
+            ],
         ),
         SwaggerApiResponse(
             responseCode = "409",
@@ -1340,13 +1342,13 @@ interface FundingControllerDocs {
               }
             }
         """
-        private const val SURPRISE_RECIPIENT_ONLY_EXAMPLE = """
+        private const val SURPRISE_REVEAL_NOT_AVAILABLE_EXAMPLE = """
             {
               "success": false,
               "data": null,
               "error": {
-                "code": "FUNDING_015",
-                "message": "서프라이즈를 받는 사용자만 접근할 수 있습니다.",
+                "code": "FUNDING_016",
+                "message": "공개된 서프라이즈를 찾을 수 없습니다.",
                 "detail": null
               }
             }

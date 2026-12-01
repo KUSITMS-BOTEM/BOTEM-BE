@@ -17,7 +17,7 @@ interface SurpriseRevealControllerDocs {
         summary = "서프라이즈 공개 상세 조회",
         description = """
             공개 시각이 지난 서프라이즈의 선물 정보와 롤링페이퍼를 조회합니다.
-            서프라이즈를 받는 로그인 사용자만 조회할 수 있으며, 공개 전에는 존재 여부를 노출하지 않습니다.
+            서프라이즈를 받는 로그인 사용자만 조회할 수 있으며, 받는 사람이 아니거나 공개 전이면 존재 여부를 노출하지 않고 FUNDING_016을 반환합니다.
             비로그인 참여자의 participantProfileImageUrl은 null로 반환되므로 기본 이미지는 프론트엔드에서 표시합니다.
             targetAmount는 목표 금액, confirmedPercentage는 확정 금액 기준 달성률(홈 카드·펀딩 상세와 같은 기준, 소수점 버림, 초과 달성 시 100 초과 가능),
             deadline은 보태기 마감 시각입니다.
@@ -41,20 +41,15 @@ interface SurpriseRevealControllerDocs {
         ),
         SwaggerApiResponse(responseCode = "401", description = "인증 실패"),
         SwaggerApiResponse(
-            responseCode = "403",
-            description = "서프라이즈 수신자가 아님",
-            content = [Content(examples = [ExampleObject(value = RECIPIENT_ONLY_EXAMPLE)])],
-        ),
-        SwaggerApiResponse(
             responseCode = "404",
-            description = "펀딩이 없거나 아직 공개되지 않음",
+            description = "펀딩이 없거나, 서프라이즈 수신자가 아니거나, 아직 공개되지 않음",
             content = [
                 Content(
                     examples = [
                         ExampleObject(name = "FUNDING_002", summary = "펀딩 없음", value = FUNDING_NOT_FOUND_EXAMPLE),
                         ExampleObject(
                             name = "FUNDING_016",
-                            summary = "공개 전",
+                            summary = "수신자가 아니거나 공개 전",
                             value = REVEAL_NOT_AVAILABLE_EXAMPLE,
                         ),
                     ],
@@ -76,6 +71,7 @@ interface SurpriseRevealControllerDocs {
         summary = "서프라이즈 열기",
         description = """
             공개 시각이 지난 서프라이즈를 열고 WAITING_REVEAL 상태를 REVEALED로 변경합니다.
+            받는 사람이 아니거나 공개 전이면 FUNDING_016을 반환합니다.
             처음 연 시각을 openedAt에 저장하며, 이미 연 서프라이즈에 다시 요청하면 상태를 변경하지 않고 기존 상세를 반환합니다.
         """,
     )
@@ -92,20 +88,15 @@ interface SurpriseRevealControllerDocs {
         ),
         SwaggerApiResponse(responseCode = "401", description = "인증 실패"),
         SwaggerApiResponse(
-            responseCode = "403",
-            description = "서프라이즈 수신자가 아님",
-            content = [Content(examples = [ExampleObject(value = RECIPIENT_ONLY_EXAMPLE)])],
-        ),
-        SwaggerApiResponse(
             responseCode = "404",
-            description = "펀딩이 없거나 아직 공개되지 않음",
+            description = "펀딩이 없거나, 서프라이즈 수신자가 아니거나, 아직 공개되지 않음",
             content = [
                 Content(
                     examples = [
                         ExampleObject(name = "FUNDING_002", summary = "펀딩 없음", value = FUNDING_NOT_FOUND_EXAMPLE),
                         ExampleObject(
                             name = "FUNDING_016",
-                            summary = "공개 전",
+                            summary = "수신자가 아니거나 공개 전",
                             value = REVEAL_NOT_AVAILABLE_EXAMPLE,
                         ),
                     ],
@@ -208,9 +199,6 @@ interface SurpriseRevealControllerDocs {
         """
         private const val SURPRISE_REQUIRED_EXAMPLE = """
             {"success":false,"data":null,"error":{"code":"FUNDING_014","message":"서프라이즈 펀딩에서만 사용할 수 있습니다.","detail":null}}
-        """
-        private const val RECIPIENT_ONLY_EXAMPLE = """
-            {"success":false,"data":null,"error":{"code":"FUNDING_015","message":"서프라이즈를 받는 사용자만 접근할 수 있습니다.","detail":null}}
         """
         private const val REVEAL_NOT_AVAILABLE_EXAMPLE = """
             {"success":false,"data":null,"error":{"code":"FUNDING_016","message":"공개된 서프라이즈를 찾을 수 없습니다.","detail":null}}
