@@ -3,7 +3,6 @@ package com.botem.domain.home.service
 import com.botem.domain.home.dto.response.HomeNoFundingResponse
 import com.botem.domain.home.dto.response.HomeNoFundingState
 import com.botem.domain.home.dto.response.HomeWishPageResponse
-import com.botem.domain.home.exception.HomeErrorCode
 import com.botem.domain.user.entity.UserStatus
 import com.botem.domain.user.entity.daysUntilNextBirthday
 import com.botem.domain.user.exception.UserErrorCode
@@ -36,15 +35,27 @@ class HomeNoFundingService(
     ): HomeNoFundingResponse {
         validatePageRequest(page, size)
 
-        val homeFundings = homeFundingService.getHomeFundings(userId)
-        if (homeFundings.fundingCards.isNotEmpty()) {
-            throw BusinessException(HomeErrorCode.FUNDING_CARD_EXISTS)
-        }
-
         val user = userRepository.findById(userId)
             .orElseThrow { BusinessException(UserErrorCode.USER_NOT_FOUND) }
         if (user.status != UserStatus.ACTIVE) {
             throw BusinessException(AuthErrorCode.WITHDRAWN_USER)
+        }
+
+        // 펀딩 목록과 동시에 요청해도 오류가 나지 않도록, 펀딩이 있으면 상태만 알려 준다
+        val homeFundings = homeFundingService.getHomeFundings(userId)
+        if (homeFundings.fundingCards.isNotEmpty()) {
+            return HomeNoFundingResponse(
+                state = HomeNoFundingState.HAS_FUNDING,
+                nickname = user.name ?: user.nickname,
+                birthdayDday = null,
+                wishes = HomeWishPageResponse(
+                    content = emptyList(),
+                    page = page,
+                    size = size,
+                    totalElements = 0,
+                    hasNext = false,
+                ),
+            )
         }
 
         val wishes = wishRepository.findAllByUserId(
