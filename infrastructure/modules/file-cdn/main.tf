@@ -1,7 +1,7 @@
 # 업로드 파일 전송용 CloudFront.
 # 기본 동작은 Signed URL 필수(비공개), profile/* 만 서명 없이 공개한다. 경로가 새로 생기면 기본으로 비공개가 된다.
-# 버킷 정책은 이 모듈이 관리하지 않는다. 버킷 정책 리소스는 정책 전체를 덮어써 기존 설정을 지울 수 있어,
-# output의 bucket_policy_statement를 확인한 뒤 기존 정책에 직접 추가한다
+# 버킷 정책은 이 모듈이 관리하지 않는다. 버킷과 정책은 사용하는 쪽(envs/prod/storage.tf)이 관리하고,
+# output의 bucket_policy_statement를 그 정책에 넣는다
 
 terraform {
   required_providers {

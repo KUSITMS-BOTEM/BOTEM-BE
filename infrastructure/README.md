@@ -6,7 +6,7 @@ BOTEM AWS 인프라를 Terraform으로 관리한다. 전체 계획은 [아키텍
 infrastructure/
 ├── bootstrap/      # State용 S3 버킷. 최초 1회 apply, 로컬 State
 ├── envs/
-│   ├── prod/       # 운영. 기존 리소스 import(Phase 5b) + CloudFront(Phase 2)·SQS(Phase 4)
+│   ├── prod/       # 운영. 기존 리소스 23개 import 완료(Phase 5b) + CloudFront(Phase 2)·SQS(Phase 4)
 │   └── lab/        # 확장 테스트. 테스트할 때만 만들고 destroy
 └── modules/        # prod·lab이 함께 쓰는 리소스가 생길 때 추가 (file-cdn, messaging)
 ```
