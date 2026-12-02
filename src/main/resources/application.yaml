@@ -29,6 +29,11 @@ spring:
       port: ${REDIS_PORT:6379}
       connect-timeout: 200ms
       timeout: 200ms
+
+# Read Replica는 lab 실험에서만 명시적으로 켠다. 기본값은 기존처럼 primary DB 하나만 사용한다.
+datasource:
+  replica:
+    enabled: false
   # 금액 같은 정수 필드에 소수를 보내면 잘라서 받지 않고 400으로 거절한다
   jackson:
     deserialization:
