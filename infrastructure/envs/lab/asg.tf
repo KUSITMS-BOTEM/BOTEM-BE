@@ -24,6 +24,14 @@ variable "app_instance_type" {
   default     = "t3.small"
 }
 
+# RDS·Valkey endpoint와 SSM 환경 파일을 준비한 뒤에만 앱 인스턴스를 시작한다.
+# 기본값은 false라 첫 apply에서 비정상 인스턴스가 반복 기동되는 것을 막는다.
+variable "enable_app_asg" {
+  description = "lab 앱 Auto Scaling Group을 기동할지 여부"
+  type        = bool
+  default     = false
+}
+
 data "aws_ami" "amazon_linux_2023" {
   most_recent = true
   owners      = ["amazon"]
@@ -140,6 +148,8 @@ resource "aws_launch_template" "app" {
 }
 
 resource "aws_autoscaling_group" "app" {
+  count = var.enable_app_asg ? 1 : 0
+
   name                      = "botem-lab-app"
   desired_capacity          = 2
   max_size                  = 4
@@ -177,8 +187,10 @@ resource "aws_autoscaling_group" "app" {
 }
 
 resource "aws_autoscaling_policy" "app_cpu" {
+  count = var.enable_app_asg ? 1 : 0
+
   name                   = "botem-lab-app-cpu-60"
-  autoscaling_group_name = aws_autoscaling_group.app.name
+  autoscaling_group_name = aws_autoscaling_group.app[0].name
   policy_type            = "TargetTrackingScaling"
 
   target_tracking_configuration {

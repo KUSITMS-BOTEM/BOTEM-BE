@@ -143,6 +143,28 @@ resource "aws_lb_listener" "https" {
   }
 }
 
+# 운영 Nginx와 동일하게 Prometheus 지표는 외부에 노출하지 않는다.
+resource "aws_lb_listener_rule" "block_prometheus" {
+  listener_arn = aws_lb_listener.https.arn
+  priority     = 10
+
+  action {
+    type = "fixed-response"
+
+    fixed_response {
+      content_type = "text/plain"
+      message_body = "Not Found"
+      status_code  = "404"
+    }
+  }
+
+  condition {
+    path_pattern {
+      values = ["/actuator/prometheus"]
+    }
+  }
+}
+
 output "lab_alb_dns_name" {
   description = "외부 DNS의 lab 도메인 CNAME 대상"
   value       = aws_lb.app.dns_name
