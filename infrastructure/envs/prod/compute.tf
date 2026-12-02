@@ -4,7 +4,7 @@ resource "aws_instance" "app" {
   ami                    = "ami-0482375b68fabfbaf"
   instance_type          = "t3.micro"
   subnet_id              = "subnet-0d897e07d75e65db6"
-  vpc_security_group_ids = [aws_security_group.ec2_launch_wizard.id, aws_security_group.ec2.id]
+  vpc_security_group_ids = [aws_security_group.ec2.id]
   key_name               = "botem2026"
   iam_instance_profile   = aws_iam_instance_profile.ec2.name
   ebs_optimized          = true
@@ -108,4 +108,10 @@ resource "aws_iam_role_policy" "ec2_s3" {
 resource "aws_iam_role_policy_attachment" "ec2_ecr_read" {
   role       = aws_iam_role.ec2.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
+}
+
+# SSH 포트를 열지 않고 Session Manager로 서버에 접속한다(접속 기록이 남고 IP가 바뀌어도 된다) (#349)
+resource "aws_iam_role_policy_attachment" "ec2_ssm" {
+  role       = aws_iam_role.ec2.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }

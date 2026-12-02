@@ -58,7 +58,7 @@ infrastructure/
 
 | 영역 | 리소스 | 보호 |
 |---|---|---|
-| 네트워크 | 보안 그룹 5개 (기본 VPC·서브넷은 data로 조회만) | EC2 그룹은 배포가 SSH 규칙을 넣었다 빼므로 들어오는 규칙 변경 무시 |
+| 네트워크 | 보안 그룹 5개 (기본 VPC·서브넷은 data로 조회만) | EC2 그룹은 배포가 SSH 규칙을 넣었다 빼므로 들어오는 규칙 전체가 아니라 80·443 규칙만 개별 리소스로 관리(#349) |
 | 서버 | EC2, EIP, EC2 Role·인스턴스 프로파일·인라인 정책·ECR 읽기 연결 | EC2·EIP `prevent_destroy`, AMI·공인 IP 방식 변경 무시 |
 | DB | RDS, 서브넷 그룹 | `prevent_destroy`, AWS 삭제 방지, 비밀번호 변경 무시 |
 | 저장소 | S3 버킷·정책·공개 차단·소유권·CORS, ECR | `prevent_destroy` |
@@ -84,15 +84,24 @@ infrastructure/
 | S4 | lab destroy가 prod State를 가리킴 | 운영 삭제 |
 | S5 | 배포 중 plan·apply | EC2 보안 그룹 SSH 규칙 충돌 |
 
-### import로 드러난 콘솔 설정 문제 (이번에는 그대로 옮기고 별도 이슈로 고친다)
+### import로 드러난 콘솔 설정 문제 → #349에서 해결 (2026-12-02)
 
-| 위치 | 현재 | 위험 |
-|---|---|---|
-| `launch-wizard-1` | SSH(22) 0.0.0.0/0 상시 개방 | 배포 워크플로의 "배포 중에만 SSH" 설계가 무력화됨 |
-| `botem-ec2-secruity-group` | SSH를 특정 IP(/32)에 상시 허용 | 필요 여부 확인 필요 |
-| `botem-rds-sg` | 3306 0.0.0.0/0 | RDS 공개 접근이 꺼져 있어 인터넷에서 바로 닿지는 않지만 규칙이 너무 넓음 |
-| `rds-ec2-1` / `ec2-rds-1` | 콘솔 연결 기능이 만든 쌍, EC2에 붙어 있지 않음 | 쓰이지 않는 규칙 |
-| EC2 루트 볼륨 | 암호화 꺼짐 | 바꾸려면 볼륨 교체 필요 |
+| 위치 | 발견 당시 | 위험 | 조치 (#349) |
+|---|---|---|---|
+| `launch-wizard-1` | SSH(22) 0.0.0.0/0 상시 개방 | 배포 워크플로의 "배포 중에만 SSH" 설계가 무력화됨 | EC2에서 분리 후 그룹 삭제 |
+| `botem-ec2-secruity-group` | SSH를 특정 IP(/32)에 상시 허용 | 유동 IP라 실제로는 아무도 쓰지 못함 | 규칙 삭제, 운영자 접속은 Session Manager로 대체 |
+| `botem-rds-sg` | 3306 0.0.0.0/0 | RDS 공개 접근이 꺼져 있어 인터넷에서 바로 닿지는 않지만 규칙이 너무 넓음 | 앱 서버 보안 그룹에서 오는 연결만 허용 |
+| `rds-ec2-1` / `ec2-rds-1` | 콘솔 연결 기능이 만든 쌍, EC2에 붙어 있지 않음 | 쓰이지 않는 규칙 | RDS에서 분리, 규칙 비운 뒤 삭제 |
+| EC2 루트 볼륨 | 암호화 꺼짐 | 바꾸려면 볼륨 교체 필요 | **남은 과제** (서버 교체 때) |
+
+조치 순서와 확인:
+
+1. 추가만: EC2 Role에 `AmazonSSMManagedInstanceCore`, RDS에 "앱 서버 그룹 → 3306" 규칙, EC2 그룹 규칙을 개별 리소스로 전환(배포의 임시 SSH 규칙과 충돌하지 않도록)
+2. Session Manager 접속 확인. 권한보다 먼저 떠 있던 SSM 에이전트는 재시작해야 등록됐다
+3. 제거: SSH 상시 규칙 2개, RDS 0.0.0.0/0, 미사용 그룹 연결
+   - Terraform이 EC2에서 그룹을 떼기 전에 그룹 삭제를 먼저 시도해 멈췄다. `-target=aws_instance.app`으로 분리를 먼저 적용한 뒤 나머지를 적용했다
+4. 서로 참조하던 미사용 그룹 2개 삭제(규칙을 비운 다음 단계에서)
+5. 확인: 외부에서 22번 포트 timeout, 443 정상, 운영 API의 DB 조회 정상, Session Manager 접속 정상, `terraform plan` 변경 0건
 
 ## 7. 장애 대응 및 복구 방법
 
@@ -100,7 +109,7 @@ infrastructure/
 - S2: plan에 교체·삭제가 있으면 apply하지 않는다. 주요 리소스는 `prevent_destroy`로 Terraform이 계획 단계에서 거부한다.
 - S3: State 버킷 버전 관리로 이전 State를 되돌린다. `use_lockfile`로 동시 수정을 막는다.
 - S4: prod·lab은 디렉터리·State 키·태그가 모두 다르다. destroy 전 `terraform state list`로 대상이 lab뿐인지 확인한다.
-- S5: 배포 중에는 apply하지 않는다. EC2 그룹 들어오는 규칙은 변경을 무시하도록 했다.
+- S5: 배포 중에는 apply하지 않는다. EC2 그룹은 Terraform이 만든 규칙(80·443)만 관리하므로 배포의 임시 SSH 규칙과 충돌하지 않는다(#349).
 - 실수로 잘못 가져온 리소스는 `terraform state rm`으로 State에서만 빼면 AWS 리소스는 남는다.
 
 ## 8. 도입 전후 성능 비교
