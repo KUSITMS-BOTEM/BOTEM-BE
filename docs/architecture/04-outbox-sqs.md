@@ -10,7 +10,7 @@
 |---|---|---|
 | 1. 코드 배포 (`direct` 모드) | V42 마이그레이션 포함 배포 | 배포 전 스냅샷 `botem-predeploy-20261201170121-6909c8f` 자동 생성(약 3분) 후 배포 성공. Phase 1 자동화의 첫 실제 동작 |
 | 2. SQS 생성 | `terraform apply` 추가 5 (메인 큐, DLQ, DLQ 수신 제한, 앱 IAM 정책, `botem-ec2-role` 연결). 기존 CloudFront 변경 없음 | — |
-| 3. `sqs` 모드 전환 | Secret `OUTBOX_MODE=sqs`, `OUTBOX_SQS_QUEUE_URL` 등록 후 배포 | 존재하지 않는 이벤트 ID로 테스트 메시지 1건 전송 → 30초 뒤 큐 `Visible 0 / NotVisible 0`. 소비자 기동, 수신·삭제 권한, 멱등 건너뛰기 확인 |
+| 3. `sqs` 모드 전환 | Secret `OUTBOX_MODE=sqs`, `OUTBOX_SQS_QUEUE_URL` 등록 후 배포 | 존재하지 않는 이벤트 ID로 테스트 메시지 1건 전송 → 30초 뒤 큐 `Visible 0 / NotVisible 0`. 소비자 기동, 수신·삭제 권한, 없는 이벤트 건너뛰기 확인. 완료된 이벤트의 중복 수신(멱등)은 운영에서 확인하지 않았고 테스트(`OutboxRelayTest`)로만 검증했다 |
 
 - 발행(`SendMessage`) 권한은 실제 탈퇴가 발생할 때 확인된다.
 - DLQ 이동은 Phase 10 장애 실험(F8)에서 확인한다.
