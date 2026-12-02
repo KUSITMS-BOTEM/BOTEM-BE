@@ -11,7 +11,32 @@ brew install --cask session-manager-plugin   # 최초 1회
 aws ssm start-session --target <EC2 인스턴스 ID>
 ```
 
-EC2 Role에 `AmazonSSMManagedInstanceCore`가 연결되어 있습니다. 인스턴스가 `aws ssm describe-instance-information`에 보이지 않으면 서버의 `amazon-ssm-agent`를 재시작합니다.
+Session Manager는 기본으로 `ssm-user`로 접속합니다. 배포 파일(`~/botem/deploy.sh`, `.env`)은 배포 사용자(GitHub Secret `EC2_USER`) 홈에 있으므로, 롤백 등 배포 작업은 그 사용자로 바꾼 뒤 실행합니다.
+
+```bash
+sudo su - <EC2_USER>
+```
+
+EC2 Role에 `AmazonSSMManagedInstanceCore`가 연결되어 있습니다. 에이전트는 실행 중인데 `aws ssm describe-instance-information`에 보이지 않으면, 위 비상 접속으로 들어가 `sudo snap restart amazon-ssm-agent`로 재시작합니다.
+
+### 비상 접속 (Session Manager를 쓸 수 없을 때)
+
+에이전트가 멈췄거나 SSM에 연결되지 않으면 Session Manager로 들어갈 수 없습니다. 이때만 운영자 IP의 SSH를 잠깐 열고, 작업이 끝나면 바로 닫습니다. EC2 키 페어(`.pem`)가 필요하며, 키는 운영자만 보관합니다.
+
+```bash
+MY_IP="$(curl -fsS https://checkip.amazonaws.com)"
+SG_ID=<botem-ec2-secruity-group ID>
+aws ec2 authorize-security-group-ingress --group-id "$SG_ID" --protocol tcp --port 22 --cidr "$MY_IP/32"
+
+ssh -i <키.pem> <EC2_USER>@<EC2 주소>
+sudo snap restart amazon-ssm-agent   # 접속 후 원인 조치
+
+# 작업이 끝나면 반드시 회수
+aws ec2 revoke-security-group-ingress --group-id "$SG_ID" --protocol tcp --port 22 --cidr "$MY_IP/32"
+```
+
+- 이 규칙은 Terraform이 관리하지 않는 임시 규칙이라 plan에 나타나지 않는다. 회수를 잊지 않도록 작업 후 `aws ec2 describe-security-group-rules --filters Name=group-id,Values=$SG_ID`로 22번 규칙이 없는지 확인한다.
+- 키도 없거나 서버가 응답하지 않으면 EC2 콘솔의 **인스턴스 상태 확인·재부팅**으로 복구한다. 재부팅하면 에이전트도 다시 시작된다.
 
 ## EC2 최초 설정 (1회)
 
