@@ -2,6 +2,17 @@
 
 `develop`에 병합되면 `.github/workflows/deploy.yml`이 이미지를 ECR에 push하고, EC2에서 `deploy.sh`로 Blue(8081)/Green(8082)을 전환합니다.
 
+## 서버 접속
+
+SSH 포트는 상시 열어 두지 않습니다. 배포 워크플로만 배포 중에 러너 IP를 잠깐 허용합니다. 운영자는 Session Manager로 접속합니다 (#349).
+
+```bash
+brew install --cask session-manager-plugin   # 최초 1회
+aws ssm start-session --target <EC2 인스턴스 ID>
+```
+
+EC2 Role에 `AmazonSSMManagedInstanceCore`가 연결되어 있습니다. 인스턴스가 `aws ssm describe-instance-information`에 보이지 않으면 서버의 `amazon-ssm-agent`를 재시작합니다.
+
 ## EC2 최초 설정 (1회)
 
 Docker, Nginx, AWS CLI를 설치하고 배포 사용자가 `docker`와 비밀번호 없는 `sudo`를 쓸 수 있게 합니다. EC2에는 ECR 읽기 권한이 있는 IAM Role을 연결합니다.
