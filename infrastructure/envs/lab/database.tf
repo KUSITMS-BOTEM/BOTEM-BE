@@ -1,4 +1,4 @@
-# ALB·ASG 검증용 최소 DB다. 고가용성(Multi-AZ·Read Replica)은 Phase 8에서 별도로 확장한다.
+# ALB·ASG 검증용 DB다. Multi-AZ primary와 다른 AZ의 읽기 복제본으로 장애 조치·읽기 분산을 검증한다.
 # 마스터 비밀번호는 RDS가 Secrets Manager에 관리하며 Terraform State에는 저장하지 않는다.
 
 variable "lab_db_instance_class" {
@@ -47,18 +47,37 @@ resource "aws_db_instance" "app" {
   db_subnet_group_name   = aws_db_subnet_group.app.name
   vpc_security_group_ids = [aws_security_group.database.id]
   publicly_accessible    = false
-  multi_az               = false
+  multi_az               = true
   parameter_group_name   = "default.mysql8.4"
 
   manage_master_user_password = true
-  backup_retention_period     = 0
-  deletion_protection         = false
-  skip_final_snapshot         = true
-  apply_immediately           = true
-  auto_minor_version_upgrade  = true
-  copy_tags_to_snapshot       = true
+  # 같은 리전 Read Replica는 자동 백업이 필요하다. lab 비용을 제한하기 위해 최소 1일만 보관한다.
+  backup_retention_period    = 1
+  deletion_protection        = false
+  skip_final_snapshot        = true
+  apply_immediately          = true
+  auto_minor_version_upgrade = true
+  copy_tags_to_snapshot      = true
 
   tags = { Name = "botem-lab" }
+}
+
+resource "aws_db_instance" "read_replica" {
+  identifier          = "botem-lab-replica"
+  replicate_source_db = aws_db_instance.app.identifier
+  instance_class      = var.lab_db_instance_class
+
+  # Multi-AZ primary의 실제 AZ와 다른 AZ에 replica를 둔다. primary 장애 조치 뒤에도 endpoint는 primary를 가리킨다.
+  availability_zone          = one([for az in local.azs : az if az != aws_db_instance.app.availability_zone])
+  vpc_security_group_ids     = [aws_security_group.database.id]
+  publicly_accessible        = false
+  auto_minor_version_upgrade = true
+  copy_tags_to_snapshot      = true
+  deletion_protection        = false
+  skip_final_snapshot        = true
+  apply_immediately          = true
+
+  tags = { Name = "botem-lab-replica" }
 }
 
 output "lab_database_endpoint" {
@@ -70,4 +89,9 @@ output "lab_database_master_secret_arn" {
   description = "lab DB 비밀번호를 담은 RDS 관리 Secrets Manager secret ARN"
   value       = aws_db_instance.app.master_user_secret[0].secret_arn
   sensitive   = true
+}
+
+output "lab_database_replica_endpoint" {
+  description = "lab read-only 트랜잭션이 사용할 RDS Read Replica endpoint"
+  value       = aws_db_instance.read_replica.address
 }
