@@ -38,6 +38,7 @@ class ReplicaDataSourceConfig {
             this.username = username
             this.password = password
             poolName = "botem-replica"
+            isAutoCommit = false
             maximumPoolSize = properties.hikari.maximumPoolSize
             minimumIdle = properties.hikari.minimumIdle
             connectionTimeout = properties.hikari.connectionTimeout.toMillis()

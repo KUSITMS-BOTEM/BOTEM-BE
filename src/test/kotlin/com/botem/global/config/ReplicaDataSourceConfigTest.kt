@@ -1,6 +1,7 @@
 package com.botem.global.config
 
 import com.botem.global.property.ReplicaDataSourceProperties
+import java.time.Duration
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.AbstractDataSource
@@ -58,6 +59,28 @@ class ReplicaDataSourceConfigTest {
     fun `활성화된 replica의 접속 정보가 없으면 시작 단계에서 거부한다`() {
         assertFailsWith<IllegalArgumentException> {
             config.replicaDataSource(ReplicaDataSourceProperties(enabled = true))
+        }
+    }
+
+    @Test
+    fun `replica 풀은 primary와 같은 autoCommit false 전제를 사용한다`() {
+        val replica = config.replicaDataSource(
+            ReplicaDataSourceProperties(
+                enabled = true,
+                url = "jdbc:h2:mem:replica-pool",
+                username = "sa",
+                password = "",
+                hikari = ReplicaDataSourceProperties.Hikari(
+                    connectionTimeout = Duration.ofSeconds(1),
+                    maxLifetime = Duration.ofMinutes(1),
+                ),
+            ),
+        )
+
+        try {
+            assertEquals(false, replica.isAutoCommit)
+        } finally {
+            replica.close()
         }
     }
 

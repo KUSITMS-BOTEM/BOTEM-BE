@@ -15,24 +15,29 @@ Multi-AZ의 standby는 읽기 endpoint가 아니다. 읽기 분산은 별도 Rea
 ## 적용 전 준비
 
 1. #329의 lab 환경과 `/botem/lab/application-env`를 준비한다.
-2. Terraform output에서 primary·replica endpoint를 확인한다.
+2. 최초 DB 생성 전, lab 전용 DB 비밀번호를 생성한다. 이 값은 Terraform state에 남기지 않고, 이후 SSM SecureString의 `DB_PASSWORD`에도 같은 값으로 등록한다.
+
+   ```bash
+   export TF_VAR_lab_db_master_password="$(openssl rand -hex 24)"
+   ```
+
+3. Terraform output에서 primary·replica endpoint를 확인한다.
 
    ```bash
    terraform -chdir=infrastructure/envs/lab output lab_database_endpoint
    terraform -chdir=infrastructure/envs/lab output lab_database_replica_endpoint
    ```
 
-3. SSM 환경 파일에 replica 설정을 추가한다. 복제본도 primary와 같은 DB 계정을 사용한다.
+4. SSM 환경 파일에 DB·replica 설정을 추가한다. 복제본도 primary와 같은 DB 계정을 사용한다.
 
    ```env
    DATASOURCE_REPLICA_ENABLED=true
    DATASOURCE_REPLICA_URL=jdbc:mysql://<lab_database_replica_endpoint>:3306/botem
    DATASOURCE_REPLICA_USERNAME=${DB_USERNAME}
    DATASOURCE_REPLICA_PASSWORD=${DB_PASSWORD}
-   JAVA_TOOL_OPTIONS=-Dnetworkaddress.cache.ttl=60
    ```
 
-`JAVA_TOOL_OPTIONS`의 DNS TTL은 장애 조치 뒤 primary endpoint 재조회 시간을 제한하기 위한 lab 실험값이다. primary·replica Hikari 풀의 연결 대기 시간은 2초, `maxLifetime`은 5분이다.
+ASG user-data는 `networkaddress.cache.ttl=60`을 담은 JVM 보안 속성 파일을 컨테이너에 read-only로 마운트하고, `-Djava.security.properties=<파일 경로>`로 추가 로드한다. primary·replica Hikari 풀의 연결 대기 시간은 2초, `maxLifetime`은 5분이다.
 
 ## 읽기 일관성 경계
 
@@ -69,6 +74,7 @@ primary 상태가 다시 `available`이 될 때까지, ALB Target 5xx·합성 �
 | 항목 | 확인 기준 |
 | --- | --- |
 | Multi-AZ failover | primary endpoint DNS는 유지되고, 앱이 새 primary로 재연결한다. |
+| replica 배치 안정성 | 최초 생성 시 primary와 다른 AZ에 둔 replica는 failover 뒤에도 Terraform plan에서 교체 대상이 되지 않는다. |
 | 읽기 라우팅 | flag off에서는 모든 트랜잭션이 primary, flag on에서는 read-only만 replica를 사용한다. |
 | 최신 읽기 | 보태기 같은 쓰기 직후 같은 트랜잭션의 재조회는 primary에서 확인한다. 별도 GET의 복제 지연은 측정값으로 기록한다. |
 | 장애 중 동작 | 진행 중 요청의 일시 실패와 재연결 시간을 측정한다. 애플리케이션이 쓰기를 replica로 보내면 안 된다. |

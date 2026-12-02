@@ -81,7 +81,6 @@ terraform -chdir=infrastructure/envs/lab output lab_alb_dns_name
 terraform -chdir=infrastructure/envs/lab output lab_database_endpoint
 terraform -chdir=infrastructure/envs/lab output lab_database_replica_endpoint
 terraform -chdir=infrastructure/envs/lab output lab_cache_primary_endpoint
-terraform -chdir=infrastructure/envs/lab output -raw lab_database_master_secret_arn
 ```
 
 `lab_alb_dns_name`을 대상으로 외부 DNS에 `lab.botem.me` CNAME을 추가한다.
@@ -96,14 +95,14 @@ AWS Systems Manager → Parameter Store에서 아래 값을 만든다.
 | 유형 | `SecureString` |
 | KMS 키 | 기본 `aws/ssm` 또는 승인된 고객 관리 키 |
 
-값은 Docker `--env-file` 형식이다. RDS 관리형 Secret에서 DB 비밀번호를 확인해 아래 항목을 채운다. 원문은 Git, Terraform 변수·State, 채팅에 넣지 않는다.
+값은 Docker `--env-file` 형식이다. lab DB 생성 시 운영자가 만든 비밀번호를 아래 `DB_PASSWORD`에 등록한다. 원문은 Git, Terraform State, 채팅에 넣지 않는다.
 
 ```env
 SPRING_PROFILES_ACTIVE=prod,lab
 SENTRY_ENVIRONMENT=lab
 DB_URL=jdbc:mysql://<lab_database_endpoint>:3306/botem
 DB_USERNAME=botem
-DB_PASSWORD=<rds_managed_secret_password>
+DB_PASSWORD=<lab_db_master_password>
 REDIS_HOST=<lab_cache_primary_endpoint>
 REDIS_PORT=6379
 SPRING_DATA_REDIS_SSL_ENABLED=true
