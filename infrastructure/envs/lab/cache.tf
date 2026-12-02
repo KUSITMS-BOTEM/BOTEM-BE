@@ -41,6 +41,8 @@ resource "aws_elasticache_replication_group" "app" {
   automatic_failover_enabled = false
   multi_az_enabled           = false
   at_rest_encryption_enabled = true
+  transit_encryption_enabled = true
+  transit_encryption_mode    = "required"
   apply_immediately          = true
 
   tags = { Name = "botem-lab" }

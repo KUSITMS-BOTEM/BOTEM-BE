@@ -53,13 +53,13 @@ class RateLimitFilterTest {
     }
 
     @Test
-    fun `ALB 경로에서는 X-Forwarded-For의 마지막 IP만 클라이언트 IP로 쓴다`() {
+    fun `ALB native 프록시 처리 뒤에는 전달 헤더가 아닌 remoteAddr를 클라이언트 IP로 쓴다`() {
         val albFilter = RateLimitFilter(
             RateLimitProperties(
                 contributionPerMinute = 1,
                 attachmentUploadUrlPerMinute = 1,
                 guestAccessPerMinute = 1,
-                clientIpSource = ClientIpSource.FORWARDED_FOR_LAST,
+                clientIpSource = ClientIpSource.REMOTE_ADDRESS,
             ),
             JsonMapper.builder().build(),
             clock,
@@ -73,6 +73,7 @@ class RateLimitFilterTest {
                 CONTRIBUTIONS,
                 realIp = "위조된-X-Real-IP",
                 forwardedFor = "위조된-앞쪽-IP, 198.51.100.10",
+                remoteAddr = "198.51.100.10",
                 filter = albFilter,
             ).status,
         )
@@ -82,12 +83,13 @@ class RateLimitFilterTest {
                 "POST",
                 CONTRIBUTIONS,
                 forwardedFor = "다른-앞쪽-IP, 198.51.100.10",
+                remoteAddr = "198.51.100.10",
                 filter = albFilter,
             ).status,
         )
         assertEquals(
             200,
-            request("POST", CONTRIBUTIONS, forwardedFor = "198.51.100.11", filter = albFilter).status,
+            request("POST", CONTRIBUTIONS, forwardedFor = "198.51.100.10", remoteAddr = "198.51.100.11", filter = albFilter).status,
         )
     }
 
@@ -142,10 +144,11 @@ class RateLimitFilterTest {
         path: String,
         realIp: String? = null,
         forwardedFor: String? = null,
+        remoteAddr: String = "127.0.0.1",
         filter: RateLimitFilter = this.filter,
     ): MockHttpServletResponse {
         val request = MockHttpServletRequest(method, path).apply {
-            remoteAddr = "127.0.0.1"
+            this.remoteAddr = remoteAddr
             realIp?.let { addHeader("X-Real-IP", it) }
             forwardedFor?.let { addHeader("X-Forwarded-For", it) }
         }

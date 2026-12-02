@@ -71,15 +71,56 @@ resource "aws_iam_instance_profile" "app" {
   role = aws_iam_role.app.name
 }
 
-resource "aws_iam_role_policy_attachment" "app_ecr_read" {
-  role       = aws_iam_role.app.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
+resource "aws_iam_role_policy" "app_ecr_pull" {
+  name = "botem-lab-app-ecr-pull"
+  role = aws_iam_role.app.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "GetRegistryAuthorizationToken"
+        Effect   = "Allow"
+        Action   = "ecr:GetAuthorizationToken"
+        Resource = "*"
+      },
+      {
+        Sid    = "PullOnlyConfiguredRepository"
+        Effect = "Allow"
+        Action = [
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:BatchGetImage",
+          "ecr:GetDownloadUrlForLayer",
+        ]
+        Resource = data.aws_ecr_repository.app.arn
+      },
+    ]
+  })
 }
 
-# SSH를 열지 않고 인스턴스 상태를 점검하거나 세션을 열기 위한 최소 관리 권한이다.
-resource "aws_iam_role_policy_attachment" "app_ssm_session" {
-  role       = aws_iam_role.app.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+# SSH를 열지 않고 Session Manager 연결을 유지하는 데 필요한 최소 권한이다.
+// AmazonSSMManagedInstanceCore에는 모든 Parameter의 GetParameter 권한이 포함되어 사용하지 않는다.
+resource "aws_iam_role_policy" "app_ssm_session" {
+  name = "botem-lab-app-session-manager"
+  role = aws_iam_role.app.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "MaintainSessionManagerConnection"
+        Effect = "Allow"
+        Action = [
+          "ssm:UpdateInstanceInformation",
+          "ssmmessages:CreateControlChannel",
+          "ssmmessages:CreateDataChannel",
+          "ssmmessages:OpenControlChannel",
+          "ssmmessages:OpenDataChannel",
+        ]
+        Resource = "*"
+      },
+    ]
+  })
 }
 
 resource "aws_iam_role_policy" "app_environment" {
@@ -161,7 +202,7 @@ resource "aws_autoscaling_group" "app" {
 
   launch_template {
     id      = aws_launch_template.app.id
-    version = "$Latest"
+    version = aws_launch_template.app.latest_version
   }
 
   instance_refresh {
@@ -180,8 +221,8 @@ resource "aws_autoscaling_group" "app" {
   }
 
   depends_on = [
-    aws_iam_role_policy_attachment.app_ecr_read,
-    aws_iam_role_policy_attachment.app_ssm_session,
+    aws_iam_role_policy.app_ecr_pull,
+    aws_iam_role_policy.app_ssm_session,
     aws_iam_role_policy.app_environment,
   ]
 }

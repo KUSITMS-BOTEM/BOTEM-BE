@@ -24,5 +24,4 @@ data class RateLimitProperties(
 enum class ClientIpSource {
     REMOTE_ADDRESS,
     REAL_IP,
-    FORWARDED_FOR_LAST,
 }

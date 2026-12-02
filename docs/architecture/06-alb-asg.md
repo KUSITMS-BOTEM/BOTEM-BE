@@ -17,7 +17,7 @@
 | Target Group | `/actuator/health`, 15초 간격, deregistration 35초 | 앱 graceful shutdown 30초보다 긴 연결 드레이닝 |
 | ASG | 최소 2 / 기본 2 / 최대 4, `t3.small`, CPU 60% | AZ 분산·자동 복구·스케일 아웃 |
 | RDS | Single-AZ MySQL `db.t4g.micro`, 프라이빗 서브넷 | ASG 검증용 최소 DB |
-| Valkey | 단일 `cache.t4g.micro`, 프라이빗 서브넷 | 인스턴스 간 요청 제한·캐시 공유 |
+| Valkey | 단일 `cache.t4g.micro`, 프라이빗 서브넷, 저장·전송 암호화 | 인스턴스 간 요청 제한·캐시 공유 |
 | 인스턴스 접근 | SSH 미개방, SSM Session Manager만 허용 | 운영자 접근 경로 축소 |
 
 RDS Multi-AZ·Read Replica, Valkey 복제본·자동 장애 조치는 비용과 검증 목적이 달라 Phase 7·8로 분리한다.
@@ -36,7 +36,7 @@ Internet
 
 ### 요청 제한 클라이언트 IP
 
-운영 Nginx 경로는 Nginx가 덮어쓴 `X-Real-IP`를 사용한다. lab은 앱 포트가 ALB 보안 그룹에만 열려 있으므로, ALB의 기본 append 동작이 `X-Forwarded-For` 끝에 추가한 실제 접속 IP만 사용한다. 사용자가 앞에 넣은 헤더 값과 `X-Real-IP`는 신뢰하지 않는다.
+운영 Nginx 경로는 Nginx가 덮어쓴 `X-Real-IP`를 사용한다. lab은 `server.forward-headers-strategy=native`의 Tomcat `RemoteIpValve`가 ALB 요청을 처리한 뒤의 `remoteAddr`를 사용한다. 앱 포트는 ALB 보안 그룹에만 열려 있고, 신뢰 프록시는 lab VPC CIDR로 한정한다. 따라서 원본 `X-Forwarded-For`와 `X-Real-IP`를 애플리케이션 필터가 직접 신뢰하지 않는다.
 
 ## 적용 전 준비
 
@@ -105,6 +105,7 @@ DB_USERNAME=botem
 DB_PASSWORD=<rds_managed_secret_password>
 REDIS_HOST=<lab_cache_primary_endpoint>
 REDIS_PORT=6379
+SPRING_DATA_REDIS_SSL_ENABLED=true
 JWT_SECRET=<lab_only_secret>
 PAYOUT_ACCOUNT_ENCRYPTION_KEY=<lab_only_key>
 ADMIN_API_KEY=<lab_only_key>
