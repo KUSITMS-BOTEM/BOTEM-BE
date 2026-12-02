@@ -10,9 +10,9 @@ spring:
   datasource:
     hikari:
       # RDS failover 뒤 기존 연결을 오래 재사용하지 않도록 lab에서만 짧게 둔다.
-      connection-timeout: 2s
-      validation-timeout: 1s
-      max-lifetime: 5m
+      connection-timeout: 2000
+      validation-timeout: 1000
+      max-lifetime: 300000
   data:
     redis:
       ssl:
