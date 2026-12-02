@@ -1,0 +1,6 @@
+server:
+  forward-headers-strategy: framework
+
+rate-limit:
+  # ALB 보안 그룹에서만 앱 포트(8080)에 접근한다. ALB가 X-Forwarded-For 끝에 붙인 실제 접속 IP를 쓴다.
+  client-ip-source: forwarded-for-last

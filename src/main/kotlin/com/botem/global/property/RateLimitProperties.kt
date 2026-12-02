@@ -16,4 +16,13 @@ data class RateLimitProperties(
 
     @field:Positive
     val guestAccessPerMinute: Int = 10,
+
+    val clientIpSource: ClientIpSource = ClientIpSource.REMOTE_ADDRESS,
 )
+
+// 프록시가 실제 접속 IP 헤더를 덮어쓰는 경로에서만 해당 헤더를 신뢰한다.
+enum class ClientIpSource {
+    REMOTE_ADDRESS,
+    REAL_IP,
+    FORWARDED_FOR_LAST,
+}

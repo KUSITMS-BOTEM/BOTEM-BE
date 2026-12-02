@@ -1,5 +1,6 @@
 package com.botem.global.ratelimit
 
+import com.botem.global.property.ClientIpSource
 import com.botem.global.property.RateLimitProperties
 import jakarta.servlet.FilterChain
 import org.junit.jupiter.api.Test
@@ -20,7 +21,12 @@ class RateLimitFilterTest {
 
     private val clock = MutableClock(Instant.parse("2026-11-21T03:00:10Z"))
     private val filter = RateLimitFilter(
-        RateLimitProperties(contributionPerMinute = 2, attachmentUploadUrlPerMinute = 3, guestAccessPerMinute = 1),
+        RateLimitProperties(
+            contributionPerMinute = 2,
+            attachmentUploadUrlPerMinute = 3,
+            guestAccessPerMinute = 1,
+            clientIpSource = ClientIpSource.REAL_IP,
+        ),
         JsonMapper.builder().build(),
         clock,
         InMemoryRateLimitCounter(),
@@ -44,6 +50,45 @@ class RateLimitFilterTest {
 
         assertEquals(429, post(CONTRIBUTIONS, realIp = "1.1.1.1").status)
         assertEquals(200, post(CONTRIBUTIONS, realIp = "2.2.2.2").status)
+    }
+
+    @Test
+    fun `ALB 경로에서는 X-Forwarded-For의 마지막 IP만 클라이언트 IP로 쓴다`() {
+        val albFilter = RateLimitFilter(
+            RateLimitProperties(
+                contributionPerMinute = 1,
+                attachmentUploadUrlPerMinute = 1,
+                guestAccessPerMinute = 1,
+                clientIpSource = ClientIpSource.FORWARDED_FOR_LAST,
+            ),
+            JsonMapper.builder().build(),
+            clock,
+            InMemoryRateLimitCounter(),
+        )
+
+        assertEquals(
+            200,
+            request(
+                "POST",
+                CONTRIBUTIONS,
+                realIp = "위조된-X-Real-IP",
+                forwardedFor = "위조된-앞쪽-IP, 198.51.100.10",
+                filter = albFilter,
+            ).status,
+        )
+        assertEquals(
+            429,
+            request(
+                "POST",
+                CONTRIBUTIONS,
+                forwardedFor = "다른-앞쪽-IP, 198.51.100.10",
+                filter = albFilter,
+            ).status,
+        )
+        assertEquals(
+            200,
+            request("POST", CONTRIBUTIONS, forwardedFor = "198.51.100.11", filter = albFilter).status,
+        )
     }
 
     @Test
@@ -92,10 +137,17 @@ class RateLimitFilterTest {
 
     private fun post(path: String, realIp: String? = null): MockHttpServletResponse = request("POST", path, realIp)
 
-    private fun request(method: String, path: String, realIp: String? = null): MockHttpServletResponse {
+    private fun request(
+        method: String,
+        path: String,
+        realIp: String? = null,
+        forwardedFor: String? = null,
+        filter: RateLimitFilter = this.filter,
+    ): MockHttpServletResponse {
         val request = MockHttpServletRequest(method, path).apply {
             remoteAddr = "127.0.0.1"
             realIp?.let { addHeader("X-Real-IP", it) }
+            forwardedFor?.let { addHeader("X-Forwarded-For", it) }
         }
         val response = MockHttpServletResponse()
         filter.doFilter(request, response, FilterChain { _, _ -> })

@@ -1,6 +1,7 @@
 package com.botem.global.ratelimit
 
 import com.botem.global.exception.CommonErrorCode
+import com.botem.global.property.ClientIpSource
 import com.botem.global.property.RateLimitProperties
 import com.botem.global.response.ApiResponse
 import jakarta.servlet.FilterChain
@@ -61,9 +62,21 @@ class RateLimitFilter(
             null
         }
 
-    // nginx가 실제 접속 IP로 덮어쓰는 X-Real-IP를 쓴다. X-Forwarded-For 맨 앞 값은 클라이언트가 위조할 수 있다
+    // 프록시가 실제 접속 IP를 덮어쓰는 경로에서만 전달 헤더를 쓴다.
+    // ALB는 X-Forwarded-For 끝에 연결한 클라이언트 IP를 추가하므로 앞쪽의 위조 가능한 값은 신뢰하지 않는다.
     private fun clientIp(request: HttpServletRequest): String =
-        request.getHeader(REAL_IP_HEADER)?.takeIf(String::isNotBlank) ?: request.remoteAddr
+        when (properties.clientIpSource) {
+            ClientIpSource.REMOTE_ADDRESS -> request.remoteAddr
+            ClientIpSource.REAL_IP -> request.getHeader(REAL_IP_HEADER)?.takeIf(String::isNotBlank) ?: request.remoteAddr
+            ClientIpSource.FORWARDED_FOR_LAST -> lastForwardedFor(request) ?: request.remoteAddr
+        }
+
+    private fun lastForwardedFor(request: HttpServletRequest): String? =
+        request.getHeader(FORWARDED_FOR_HEADER)
+            ?.split(',')
+            ?.asReversed()
+            ?.firstOrNull(String::isNotBlank)
+            ?.trim()
 
     private fun rejectTooManyRequests(response: HttpServletResponse, retryAfterSeconds: Long) {
         response.status = CommonErrorCode.TOO_MANY_REQUESTS.status.value()
@@ -104,5 +117,6 @@ class RateLimitFilter(
         // 구간이 끝난 키는 다시 읽지 않는다. 시계 차이를 감안해 구간보다 조금 길게 둔다
         private val KEY_EXPIRATION: Duration = Duration.ofMinutes(2)
         private const val REAL_IP_HEADER = "X-Real-IP"
+        private const val FORWARDED_FOR_HEADER = "X-Forwarded-For"
     }
 }
