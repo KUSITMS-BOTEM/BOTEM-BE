@@ -7,11 +7,30 @@ server:
       internal-proxies: '10\.20\.\d{1,3}\.\d{1,3}'
 
 spring:
+  datasource:
+    hikari:
+      # RDS failover 뒤 기존 연결을 오래 재사용하지 않도록 lab에서만 짧게 둔다.
+      connection-timeout: 2000
+      validation-timeout: 1000
+      max-lifetime: 300000
   data:
     redis:
       ssl:
         # ElastiCache가 전송 암호화를 필수로 요구하므로 앱도 TLS로 연결한다.
         enabled: true
+
+datasource:
+  replica:
+    enabled: ${DATASOURCE_REPLICA_ENABLED:false}
+    url: ${DATASOURCE_REPLICA_URL:}
+    username: ${DATASOURCE_REPLICA_USERNAME:${DB_USERNAME:}}
+    password: ${DATASOURCE_REPLICA_PASSWORD:${DB_PASSWORD:}}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 0
+      connection-timeout: 2s
+      # RDS failover 뒤 stale connection을 오래 잡지 않도록 primary 풀보다 짧게 둔다.
+      max-lifetime: 5m
 
 rate-limit:
   # native proxy 처리 뒤의 remoteAddr를 사용한다. 원본 X-Forwarded-For 헤더를 직접 신뢰하지 않는다.

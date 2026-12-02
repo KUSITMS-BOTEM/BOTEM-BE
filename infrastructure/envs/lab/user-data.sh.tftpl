@@ -13,6 +13,11 @@ aws ssm get-parameter \
   --output text > /opt/botem/application.env
 chmod 600 /opt/botem/application.env
 
+# networkaddress.cache.ttl은 JVM system property가 아닌 security property다.
+# 컨테이너에 read-only로 마운트하고 java.security.properties로 추가 로드한다.
+printf '%s\n' 'networkaddress.cache.ttl=60' > /opt/botem/java-security.properties
+chmod 644 /opt/botem/java-security.properties
+
 aws ecr get-login-password --region '${region}' \
   | docker login --username AWS --password-stdin '${ecr_registry}'
 docker pull '${app_image}'
@@ -21,5 +26,7 @@ docker run --detach \
   --restart unless-stopped \
   --name botem \
   --env-file /opt/botem/application.env \
+  --env 'JAVA_TOOL_OPTIONS=-Djava.security.properties=/opt/botem/java-security.properties' \
+  --volume /opt/botem/java-security.properties:/opt/botem/java-security.properties:ro \
   --publish 8080:8080 \
   '${app_image}'

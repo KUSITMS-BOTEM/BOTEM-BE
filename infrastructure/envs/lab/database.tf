@@ -1,10 +1,21 @@
-# ALB·ASG 검증용 최소 DB다. 고가용성(Multi-AZ·Read Replica)은 Phase 8에서 별도로 확장한다.
+# ALB·ASG 검증용 DB다. Multi-AZ primary와 다른 AZ의 읽기 복제본으로 장애 조치·읽기 분산을 검증한다.
 # 마스터 비밀번호는 RDS가 Secrets Manager에 관리하며 Terraform State에는 저장하지 않는다.
 
 variable "lab_db_instance_class" {
   description = "lab RDS 인스턴스 유형"
   type        = string
   default     = "db.t4g.micro"
+}
+
+# password_wo에만 전달하는 일회성 값이다. Terraform state·plan에는 저장하지 않는다.
+# 최초 lab DB 생성 때만 TF_VAR_lab_db_master_password로 전달하고, 같은 값은 SSM SecureString의 DB_PASSWORD에도 등록한다.
+variable "lab_db_master_password" {
+  description = "lab RDS master password (ephemeral, 최초 생성 시에만 필요)"
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+  nullable    = true
+  default     = null
 }
 
 resource "aws_security_group" "database" {
@@ -47,18 +58,46 @@ resource "aws_db_instance" "app" {
   db_subnet_group_name   = aws_db_subnet_group.app.name
   vpc_security_group_ids = [aws_security_group.database.id]
   publicly_accessible    = false
-  multi_az               = false
+  multi_az               = true
   parameter_group_name   = "default.mysql8.4"
 
-  manage_master_user_password = true
-  backup_retention_period     = 0
-  deletion_protection         = false
-  skip_final_snapshot         = true
-  apply_immediately           = true
-  auto_minor_version_upgrade  = true
-  copy_tags_to_snapshot       = true
+  # RDS 관리형 Secrets Manager 비밀번호는 MySQL Read Replica 원본으로 쓸 수 없다.
+  # password_wo는 state에 비밀번호를 남기지 않으며 Terraform 1.11 이상에서 지원한다.
+  manage_master_user_password = false
+  password_wo                 = var.lab_db_master_password
+  password_wo_version         = 1
+  # 같은 리전 Read Replica는 자동 백업이 필요하다. lab 비용을 제한하기 위해 최소 1일만 보관한다.
+  backup_retention_period    = 1
+  deletion_protection        = false
+  skip_final_snapshot        = true
+  apply_immediately          = true
+  auto_minor_version_upgrade = true
+  copy_tags_to_snapshot      = true
 
   tags = { Name = "botem-lab" }
+}
+
+resource "aws_db_instance" "read_replica" {
+  identifier          = "botem-lab-replica"
+  replicate_source_db = aws_db_instance.app.identifier
+  instance_class      = var.lab_db_instance_class
+
+  # 최초 생성 때 primary와 다른 AZ를 선택한다. failover 뒤 primary AZ는 바뀔 수 있으므로 replica를 재생성하지 않는다.
+  availability_zone          = one([for az in local.azs : az if az != aws_db_instance.app.availability_zone])
+  vpc_security_group_ids     = [aws_security_group.database.id]
+  publicly_accessible        = false
+  auto_minor_version_upgrade = true
+  copy_tags_to_snapshot      = true
+  deletion_protection        = false
+  skip_final_snapshot        = true
+  apply_immediately          = true
+
+  lifecycle {
+    # availability_zone은 ForceNew다. 장애 조치로 primary AZ가 바뀐 뒤 이 식의 결과가 달라져도 기존 replica를 유지한다.
+    ignore_changes = [availability_zone]
+  }
+
+  tags = { Name = "botem-lab-replica" }
 }
 
 output "lab_database_endpoint" {
@@ -66,8 +105,7 @@ output "lab_database_endpoint" {
   value       = aws_db_instance.app.address
 }
 
-output "lab_database_master_secret_arn" {
-  description = "lab DB 비밀번호를 담은 RDS 관리 Secrets Manager secret ARN"
-  value       = aws_db_instance.app.master_user_secret[0].secret_arn
-  sensitive   = true
+output "lab_database_replica_endpoint" {
+  description = "lab read-only 트랜잭션이 사용할 RDS Read Replica endpoint"
+  value       = aws_db_instance.read_replica.address
 }

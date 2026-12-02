@@ -1,7 +1,8 @@
 # 확장 테스트 환경. 테스트할 때만 만들고 끝나면 destroy한다. 운영 리소스를 참조하거나 변경하지 않는다
 
 terraform {
-  required_version = ">= 1.10"
+  # RDS password_wo를 쓰려면 Terraform 1.11 이상이 필요하다.
+  required_version = ">= 1.11"
 
   required_providers {
     aws = {
