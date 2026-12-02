@@ -16,11 +16,11 @@
 | ALB | 2 AZ, HTTP 80 → HTTPS 443, ACM `lab.botem.me` | TLS 종료·헬스 체크·트래픽 분산 |
 | Target Group | `/actuator/health`, 15초 간격, deregistration 35초 | 앱 graceful shutdown 30초보다 긴 연결 드레이닝 |
 | ASG | 최소 2 / 기본 2 / 최대 4, `t3.small`, CPU 60% | AZ 분산·자동 복구·스케일 아웃 |
-| RDS | Single-AZ MySQL `db.t4g.micro`, 프라이빗 서브넷 | ASG 검증용 최소 DB |
+| RDS | Multi-AZ MySQL `db.t4g.micro` + 다른 AZ Read Replica, 프라이빗 서브넷 | DB 장애 조치·읽기 분산 검증 |
 | Valkey | primary 1 + replica 1, 2 AZ, 자동 장애 조치, 저장·전송 암호화 | 인스턴스 간 요청 제한·캐시 공유 및 장애 조치 검증 |
 | 인스턴스 접근 | SSH 미개방, SSM Session Manager만 허용 | 운영자 접근 경로 축소 |
 
-RDS Multi-AZ·Read Replica는 비용과 검증 목적이 달라 Phase 8로 분리한다. Valkey 장애 조치 절차는 [07-elasticache.md](07-elasticache.md)에 기록한다.
+Valkey와 RDS 고가용성 검증 절차는 각각 [07-elasticache.md](07-elasticache.md), [08-rds-multi-az-replica.md](08-rds-multi-az-replica.md)에 기록한다.
 
 ## 네트워크와 신뢰 경계
 
@@ -79,6 +79,7 @@ ALB 생성 후 다음 값을 확인한다.
 ```bash
 terraform -chdir=infrastructure/envs/lab output lab_alb_dns_name
 terraform -chdir=infrastructure/envs/lab output lab_database_endpoint
+terraform -chdir=infrastructure/envs/lab output lab_database_replica_endpoint
 terraform -chdir=infrastructure/envs/lab output lab_cache_primary_endpoint
 terraform -chdir=infrastructure/envs/lab output -raw lab_database_master_secret_arn
 ```
