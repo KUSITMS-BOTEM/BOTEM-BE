@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+
+dnf install -y docker
+systemctl enable --now docker
+
+install -d -m 700 /opt/botem
+aws ssm get-parameter \
+  --region '${region}' \
+  --name '${app_environment_parameter_name}' \
+  --with-decryption \
+  --query 'Parameter.Value' \
+  --output text > /opt/botem/application.env
+chmod 600 /opt/botem/application.env
+
+aws ecr get-login-password --region '${region}' \
+  | docker login --username AWS --password-stdin '${ecr_registry}'
+docker pull '${app_image}'
+docker rm -f botem 2>/dev/null || true
+docker run --detach \
+  --restart unless-stopped \
+  --name botem \
+  --env-file /opt/botem/application.env \
+  --publish 8080:8080 \
+  '${app_image}'
