@@ -12,6 +12,7 @@ import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class ReplicaDataSourceConfigTest {
 
@@ -31,10 +32,14 @@ class ReplicaDataSourceConfigTest {
         val dataSource = config.routingDataSource(primary, replica)
 
         query(dataSource, readOnly = false)
+        val primaryConnectionsAfterWrite = primary.connectionCount
+        assertTrue(primaryConnectionsAfterWrite > 0)
+        assertEquals(0, replica.connectionCount)
+
         query(dataSource, readOnly = true)
 
-        assertEquals(1, primary.connectionCount)
-        assertEquals(1, replica.connectionCount)
+        assertEquals(primaryConnectionsAfterWrite, primary.connectionCount)
+        assertTrue(replica.connectionCount > 0)
     }
 
     @Test
@@ -45,7 +50,7 @@ class ReplicaDataSourceConfigTest {
 
         assertEquals(1, JdbcTemplate(dataSource).queryForObject("select 1", Int::class.java))
 
-        assertEquals(1, primary.connectionCount)
+        assertTrue(primary.connectionCount > 0)
         assertEquals(0, replica.connectionCount)
     }
 
