@@ -20,7 +20,7 @@ resource "aws_db_instance" "main" {
   storage_encrypted     = true
 
   db_subnet_group_name   = aws_db_subnet_group.main.name
-  vpc_security_group_ids = [aws_security_group.rds.id, aws_security_group.rds_ec2.id]
+  vpc_security_group_ids = [aws_security_group.rds.id]
   availability_zone      = "ap-northeast-2c"
   multi_az               = false
   publicly_accessible    = false
