@@ -1,6 +1,10 @@
 server:
   forward-headers-strategy: framework
 
+rate-limit:
+  # Nginx만 앱 포트에 접근하고 X-Real-IP를 실제 접속 IP로 덮어쓴다.
+  client-ip-source: real-ip
+
 spring:
   datasource:
     url: ${DB_URL}

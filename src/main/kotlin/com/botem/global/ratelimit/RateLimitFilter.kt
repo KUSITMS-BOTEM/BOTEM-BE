@@ -1,6 +1,7 @@
 package com.botem.global.ratelimit
 
 import com.botem.global.exception.CommonErrorCode
+import com.botem.global.property.ClientIpSource
 import com.botem.global.property.RateLimitProperties
 import com.botem.global.response.ApiResponse
 import jakarta.servlet.FilterChain
@@ -61,9 +62,12 @@ class RateLimitFilter(
             null
         }
 
-    // nginx가 실제 접속 IP로 덮어쓰는 X-Real-IP를 쓴다. X-Forwarded-For 맨 앞 값은 클라이언트가 위조할 수 있다
+    // native 프록시 처리가 끝난 뒤의 remoteAddr 또는 Nginx가 덮어쓴 X-Real-IP만 사용한다.
     private fun clientIp(request: HttpServletRequest): String =
-        request.getHeader(REAL_IP_HEADER)?.takeIf(String::isNotBlank) ?: request.remoteAddr
+        when (properties.clientIpSource) {
+            ClientIpSource.REMOTE_ADDRESS -> request.remoteAddr
+            ClientIpSource.REAL_IP -> request.getHeader(REAL_IP_HEADER)?.takeIf(String::isNotBlank) ?: request.remoteAddr
+        }
 
     private fun rejectTooManyRequests(response: HttpServletResponse, retryAfterSeconds: Long) {
         response.status = CommonErrorCode.TOO_MANY_REQUESTS.status.value()
