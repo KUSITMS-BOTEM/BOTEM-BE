@@ -14,4 +14,11 @@ install --mode 0755 "/tmp/k6-v$${K6_VERSION}-linux-amd64/k6" /usr/local/bin/k6
 rm -rf "/tmp/$${K6_ARCHIVE}" "/tmp/k6-v$${K6_VERSION}-linux-amd64"
 
 install --directory --mode 0755 /opt/botem-loadtest/results
+aws ssm get-parameter \
+  --region '${region}' \
+  --name '${loadtest_environment_parameter_name}' \
+  --with-decryption \
+  --query 'Parameter.Value' \
+  --output text > /opt/botem-loadtest/loadtest.env
+chmod 600 /opt/botem-loadtest/loadtest.env
 k6 version > /opt/botem-loadtest/k6-version.txt

@@ -19,6 +19,12 @@ variable "k6_version" {
   default     = "0.57.0"
 }
 
+variable "loadtest_environment_parameter_name" {
+  description = "k6 실행에 필요한 DB·JWT 값만 담은 lab SecureString 이름"
+  type        = string
+  default     = "/botem/lab/loadtest-env"
+}
+
 resource "aws_security_group" "load_generator" {
   name        = "botem-lab-loadgen"
   description = "No inbound traffic; allows the k6 load generator to reach the lab ALB and AWS APIs"
@@ -79,6 +85,35 @@ resource "aws_iam_role_policy" "load_generator_session" {
   })
 }
 
+# 앱 환경 전체가 아닌 시드·JWT 생성에 필요한 값만 담은 전용 Parameter만 읽는다.
+resource "aws_iam_role_policy" "load_generator_environment" {
+  name = "botem-lab-loadgen-environment"
+  role = aws_iam_role.load_generator.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ReadLoadtestEnvironment"
+        Effect   = "Allow"
+        Action   = "ssm:GetParameter"
+        Resource = "arn:aws:ssm:${var.region}:*:parameter${var.loadtest_environment_parameter_name}"
+      },
+      {
+        Sid      = "DecryptLoadtestEnvironment"
+        Effect   = "Allow"
+        Action   = "kms:Decrypt"
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "kms:ViaService" = "ssm.${var.region}.amazonaws.com"
+          }
+        }
+      },
+    ]
+  })
+}
+
 resource "aws_instance" "load_generator" {
   count = var.enable_load_generator ? 1 : 0
 
@@ -99,12 +134,17 @@ resource "aws_instance" "load_generator" {
   }
 
   user_data = templatefile("${path.module}/loadgen-user-data.sh.tftpl", {
-    k6_version = var.k6_version
+    k6_version                          = var.k6_version
+    loadtest_environment_parameter_name = var.loadtest_environment_parameter_name
+    region                              = var.region
   })
 
   tags = { Name = "botem-lab-loadgen" }
 
-  depends_on = [aws_iam_role_policy.load_generator_session]
+  depends_on = [
+    aws_iam_role_policy.load_generator_session,
+    aws_iam_role_policy.load_generator_environment,
+  ]
 }
 
 output "lab_load_generator_instance_id" {
