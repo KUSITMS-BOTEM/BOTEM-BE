@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-dnf install -y curl tar
+dnf install -y curl tar git mariadb105
 
 K6_VERSION='${k6_version}'
 K6_ARCHIVE="k6-v$${K6_VERSION}-linux-amd64.tar.gz"
