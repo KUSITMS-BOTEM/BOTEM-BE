@@ -35,6 +35,17 @@ resource "aws_vpc_security_group_ingress_rule" "database_from_app" {
   description                  = "Allow MySQL only from lab app instances"
 }
 
+# 합성 데이터 적재는 VPC 안의 전용 k6 인스턴스를 경유해 수행한다.
+# 외부·개발자 PC에서 RDS 포트를 직접 열지 않는다.
+resource "aws_vpc_security_group_ingress_rule" "database_from_load_generator" {
+  security_group_id            = aws_security_group.database.id
+  referenced_security_group_id = aws_security_group.load_generator.id
+  from_port                    = 3306
+  ip_protocol                  = "tcp"
+  to_port                      = 3306
+  description                  = "Allow MySQL only from the lab load generator"
+}
+
 resource "aws_db_subnet_group" "app" {
   name       = "botem-lab"
   subnet_ids = aws_subnet.private[*].id
@@ -63,8 +74,8 @@ resource "aws_db_instance" "app" {
 
   # RDS 관리형 Secrets Manager 비밀번호는 MySQL Read Replica 원본으로 쓸 수 없다.
   # password_wo는 state에 비밀번호를 남기지 않으며 Terraform 1.11 이상에서 지원한다.
-  password_wo                 = var.lab_db_master_password
-  password_wo_version         = 1
+  password_wo         = var.lab_db_master_password
+  password_wo_version = 1
   # 같은 리전 Read Replica는 자동 백업이 필요하다. lab 비용을 제한하기 위해 최소 1일만 보관한다.
   backup_retention_period    = 1
   deletion_protection        = false
@@ -82,9 +93,9 @@ resource "aws_db_instance" "read_replica" {
   instance_class      = var.lab_db_instance_class
 
   # 최초 생성 때 primary와 다른 AZ를 선택한다. failover 뒤 primary AZ는 바뀔 수 있으므로 replica를 재생성하지 않는다.
-  availability_zone          = one([for az in local.azs : az if az != aws_db_instance.app.availability_zone])
-  vpc_security_group_ids     = [aws_security_group.database.id]
-  publicly_accessible        = false
+  availability_zone      = one([for az in local.azs : az if az != aws_db_instance.app.availability_zone])
+  vpc_security_group_ids = [aws_security_group.database.id]
+  publicly_accessible    = false
   # 원본과 동일하게 암호화한다. 생략하면 provider가 null로 비교해 replica 교체를 계획할 수 있다.
   storage_encrypted          = true
   max_allocated_storage      = 100
