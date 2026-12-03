@@ -8,7 +8,7 @@
 - 관찰 도구: VPC 내부 부하 발생기에서 1초 간격 HTTP probe, Target Group·ASG·RDS 상태 조회
 - 안전 장치: 장애 주입 스크립트는 `CONFIRM_LAB_FAILURE=true`와 lab 리소스 검증이 모두 필요하다.
 
-이번 실행은 앱과 DB 계층의 핵심 복구 경로만 다뤘다. AZ NACL 차단, Read Replica 장애, Valkey 장애 조치, SQS·Outbox, 운영 스냅샷 복구는 별도 실험으로 분리한다.
+이번 실행은 앱·DB·캐시 계층의 핵심 복구 경로를 다뤘다. AZ NACL 차단, Read Replica 장애, SQS·Outbox, 운영 스냅샷 복구는 별도 실험으로 분리한다.
 
 ## F1. 앱 인스턴스 1대 종료
 
@@ -72,6 +72,36 @@ loadtest/lab/inject-rds-failover.sh
 - 쓰기 트랜잭션의 RPO와 데이터 정합성은 이 실험에서 측정하지 않았다. 운영 스냅샷 복구 리허설과 함께 별도로 검증한다.
 
 원본 probe: `/opt/botem-loadtest/results/20261203-f4-rds-failover-probe.csv`
+
+## F6. Valkey 관리형 장애 조치
+
+### 가설
+
+Valkey primary가 replica로 전환되는 동안에도 앱은 짧은 Redis timeout과 우회 동작으로 공개 API를 유지한다.
+
+### 주입 방법
+
+```bash
+CONFIRM_LAB_FAILURE=true \
+AWS_PROFILE=botem-terraform \
+loadtest/lab/inject-cache-failover.sh
+```
+
+### 결과
+
+| 항목 | 실측값 |
+|---|---|
+| Test Failover 요청 | 14:22:00 UTC |
+| primary → replica 전환 완료 이벤트 | 14:22:21 UTC |
+| Valkey 장애 조치 시간 | 약 21초 |
+| 공개 API probe | 173건 모두 HTTP 200 |
+| 비정상 probe | 0건 |
+
+- ElastiCache 이벤트에서 `botem-lab-001` primary가 `botem-lab-002` replica로 전환 완료된 것을 확인했다.
+- 공개 펀딩 상세 API는 장애 조치 중에도 오류 없이 응답했다.
+- 이 측정은 외부 API 가용성을 확인한 것이며, 캐시 적중률·요청 제한처럼 Redis를 직접 사용하는 모든 경로의 우회 동작까지 증명하지는 않는다.
+
+원본 probe: `/opt/botem-loadtest/results/20261203-f6-valkey-failover-probe.csv`
 
 ## 재실행 절차
 
