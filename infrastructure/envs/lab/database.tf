@@ -69,7 +69,7 @@ resource "aws_db_instance" "app" {
   db_subnet_group_name   = aws_db_subnet_group.app.name
   vpc_security_group_ids = [aws_security_group.database.id]
   publicly_accessible    = false
-  multi_az               = true
+  multi_az               = local.multi_az_enabled
   parameter_group_name   = "default.mysql8.4"
 
   # RDS 관리형 Secrets Manager 비밀번호는 MySQL Read Replica 원본으로 쓸 수 없다.
@@ -88,6 +88,8 @@ resource "aws_db_instance" "app" {
 }
 
 resource "aws_db_instance" "read_replica" {
+  count = local.read_replica_enabled ? 1 : 0
+
   identifier          = "botem-lab-replica"
   replicate_source_db = aws_db_instance.app.identifier
   instance_class      = var.lab_db_instance_class
@@ -120,5 +122,5 @@ output "lab_database_endpoint" {
 
 output "lab_database_replica_endpoint" {
   description = "lab read-only 트랜잭션이 사용할 RDS Read Replica endpoint"
-  value       = aws_db_instance.read_replica.address
+  value       = try(aws_db_instance.read_replica[0].address, null)
 }

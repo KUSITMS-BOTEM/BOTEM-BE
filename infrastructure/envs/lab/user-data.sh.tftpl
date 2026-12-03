@@ -21,11 +21,22 @@ chmod 644 /opt/botem/java-security.properties
 aws ecr get-login-password --region '${region}' \
   | docker login --username AWS --password-stdin '${ecr_registry}'
 docker pull '${app_image}'
+%{ if use_local_redis ~}
+# S0은 앱 한 대와 같은 인스턴스의 Redis로 현재 운영 기준선을 재현한다.
+docker pull redis:7.4-alpine
+docker rm -f botem-redis 2>/dev/null || true
+docker run --detach --restart unless-stopped --name botem-redis redis:7.4-alpine
+%{ endif ~}
 docker rm -f botem 2>/dev/null || true
 docker run --detach \
   --restart unless-stopped \
   --name botem \
   --env-file /opt/botem/application.env \
+%{ if use_local_redis ~}
+  --env 'REDIS_HOST=127.0.0.1' \
+  --env 'SPRING_DATA_REDIS_SSL_ENABLED=false' \
+%{ endif ~}
+  --env 'DATASOURCE_REPLICA_ENABLED=${read_replica_enabled}' \
   --env 'JAVA_TOOL_OPTIONS=-Djava.security.properties=/opt/botem/java-security.properties' \
   --volume /opt/botem/java-security.properties:/opt/botem/java-security.properties:ro \
   --publish 8080:8080 \
