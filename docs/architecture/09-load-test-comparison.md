@@ -27,7 +27,7 @@ loadtest/lab/switch-topology.sh s0
 APPLY=true loadtest/lab/switch-topology.sh s0
 ```
 
-새 구성의 Target Group 모든 인스턴스가 `healthy`가 된 뒤, 빈 lab DB에만 `loadtest/seed.sql`을 적재한다. Baseline·Load·Stress는 쓰기 요청을 포함하므로 **구성마다 시드를 새로 적재**한다. Spike·Soak은 공개 펀딩 상세 GET만 호출한다.
+새 구성의 Target Group 모든 인스턴스가 `healthy`가 된 뒤, **각 쓰기 프로필 실행 전** lab DB를 초기화하고 시드를 다시 적재한다. Baseline·Load·Stress는 위시·보탬 상태를 변경하므로 같은 시드를 공유하면 안 된다. `reset-and-seed.sh`는 Flyway 이력만 보존하고 lab RDS 이외의 대상에서는 중단한다. Spike·Soak은 공개 펀딩 상세 GET만 호출한다.
 
 ## k6 실행
 
@@ -35,12 +35,26 @@ APPLY=true loadtest/lab/switch-topology.sh s0
 
 ```bash
 export BASE_URL=https://lab.botem.me
+export LOADTEST_BASE_URL="$BASE_URL"
 export JWT_SECRET=<lab JWT secret>
 
-# S0에서 예시. 결과는 loadtest/results에 Markdown과 JSON으로 남긴다.
+# runner에서는 /opt/botem-loadtest/loadtest.env를 source해 DB·JWT 값을 준비한다.
+# SSM 포트 포워딩으로 로컬에서 실행할 때만 실제 검증 대상 endpoint를 별도로 지정한다.
+# export LOADTEST_DB_HOST=127.0.0.1
+# export LOADTEST_DB_PORT=13306
+# export LOADTEST_DB_TARGET_HOST=botem-lab.<id>.ap-northeast-2.rds.amazonaws.com
+
+# S0에서 예시. 쓰기 프로필마다 초기화·시드·계좌 암호문 복호화 검증을 반복한다.
+loadtest/lab/reset-and-seed.sh
 loadtest/lab/run-profile.sh baseline
+
+loadtest/lab/reset-and-seed.sh
 loadtest/lab/run-profile.sh load
+
+loadtest/lab/reset-and-seed.sh
 loadtest/lab/run-profile.sh stress
+
+# 읽기 전용 프로필은 DB 상태를 바꾸지 않는다.
 loadtest/lab/run-profile.sh spike
 loadtest/lab/run-profile.sh soak
 ```

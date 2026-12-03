@@ -18,6 +18,7 @@ if ! command -v k6 >/dev/null 2>&1; then
 fi
 
 mkdir -p "$RESULT_DIR"
+RESULT_DIR="$(cd "$RESULT_DIR" && pwd)"
 cd "$K6_DIR"
 
 run_k6() {

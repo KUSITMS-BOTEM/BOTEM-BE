@@ -8,6 +8,7 @@ const PROFILE = __ENV.READ_PROFILE;
 const PEAK_VUS = Number(__ENV.SPIKE_PEAK_VUS || 500);
 const SOAK_VUS = Number(__ENV.SOAK_VUS || 100);
 const SOAK_DURATION = __ENV.SOAK_DURATION || '1h';
+const WARMUP_VUS = Math.min(50, PEAK_VUS);
 
 if (!['spike', 'soak'].includes(PROFILE)) {
     throw new Error('READ_PROFILE은 spike 또는 soak이어야 합니다.');
@@ -21,10 +22,10 @@ const spikeScenario = {
     executor: 'ramping-vus',
     startVUs: 0,
     stages: [
-        { duration: '15s', target: 50 },
+        { duration: '15s', target: WARMUP_VUS },
         { duration: '10s', target: PEAK_VUS },
         { duration: '60s', target: PEAK_VUS },
-        { duration: '15s', target: 50 },
+        { duration: '15s', target: WARMUP_VUS },
         { duration: '10s', target: 0 },
     ],
     gracefulRampDown: '15s',
