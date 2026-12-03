@@ -36,3 +36,27 @@ variable "region" {
   type    = string
   default = "ap-northeast-2"
 }
+
+# S0~S3는 코드·합성 데이터·부하 프로필은 같게 두고 인프라 구성만 바꿔 비교한다.
+# 기본값은 현재 확장 구성을 보존하는 S3다.
+variable "loadtest_topology" {
+  description = "부하 테스트 구성: s0(기준선), s1(수평 확장), s2(고가용성), s3(읽기 분산)"
+  type        = string
+  default     = "s3"
+
+  validation {
+    condition     = contains(["s0", "s1", "s2", "s3"], lower(var.loadtest_topology))
+    error_message = "loadtest_topology는 s0, s1, s2, s3 중 하나여야 합니다."
+  }
+}
+
+locals {
+  topology             = lower(var.loadtest_topology)
+  use_local_redis      = local.topology == "s0"
+  shared_cache_enabled = local.topology != "s0"
+  multi_az_enabled     = contains(["s2", "s3"], local.topology)
+  read_replica_enabled = local.topology == "s3"
+  app_desired_capacity = local.topology == "s0" ? 1 : 2
+  app_min_capacity     = local.topology == "s0" ? 1 : 2
+  app_max_capacity     = local.topology == "s0" ? 1 : 4
+}

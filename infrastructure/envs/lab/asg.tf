@@ -177,6 +177,8 @@ resource "aws_launch_template" "app" {
     app_image                      = "${data.aws_ecr_repository.app.repository_url}:${var.app_image_tag}"
     ecr_registry                   = split("/", data.aws_ecr_repository.app.repository_url)[0]
     region                         = var.region
+    use_local_redis                = local.use_local_redis
+    read_replica_enabled           = local.read_replica_enabled
   }))
 
   tag_specifications {
@@ -192,9 +194,9 @@ resource "aws_autoscaling_group" "app" {
   count = var.enable_app_asg ? 1 : 0
 
   name                      = "botem-lab-app"
-  desired_capacity          = 2
-  max_size                  = 4
-  min_size                  = 2
+  desired_capacity          = local.app_desired_capacity
+  max_size                  = local.app_max_capacity
+  min_size                  = local.app_min_capacity
   health_check_grace_period = 180
   health_check_type         = "ELB"
   target_group_arns         = [aws_lb_target_group.app.arn]
@@ -228,7 +230,7 @@ resource "aws_autoscaling_group" "app" {
 }
 
 resource "aws_autoscaling_policy" "app_cpu" {
-  count = var.enable_app_asg ? 1 : 0
+  count = var.enable_app_asg && local.topology != "s0" ? 1 : 0
 
   name                   = "botem-lab-app-cpu-60"
   autoscaling_group_name = aws_autoscaling_group.app[0].name

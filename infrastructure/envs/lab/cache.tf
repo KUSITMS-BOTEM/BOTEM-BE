@@ -24,18 +24,22 @@ resource "aws_vpc_security_group_ingress_rule" "cache_from_app" {
 }
 
 resource "aws_elasticache_subnet_group" "app" {
+  count = local.shared_cache_enabled ? 1 : 0
+
   name       = "botem-lab"
   subnet_ids = aws_subnet.private[*].id
 }
 
 resource "aws_elasticache_replication_group" "app" {
+  count = local.shared_cache_enabled ? 1 : 0
+
   replication_group_id        = "botem-lab"
   description                 = "Shared cache for the botem lab app instances"
   engine                      = "valkey"
   node_type                   = var.lab_cache_node_type
   num_cache_clusters          = 2
   port                        = 6379
-  subnet_group_name           = aws_elasticache_subnet_group.app.name
+  subnet_group_name           = aws_elasticache_subnet_group.app[0].name
   security_group_ids          = [aws_security_group.cache.id]
   preferred_cache_cluster_azs = aws_subnet.private[*].availability_zone
   automatic_failover_enabled  = true
@@ -50,5 +54,5 @@ resource "aws_elasticache_replication_group" "app" {
 
 output "lab_cache_primary_endpoint" {
   description = "lab 앱 REDIS_HOST에 사용할 Valkey primary endpoint"
-  value       = aws_elasticache_replication_group.app.primary_endpoint_address
+  value       = try(aws_elasticache_replication_group.app[0].primary_endpoint_address, null)
 }
