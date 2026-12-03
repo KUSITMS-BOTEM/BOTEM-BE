@@ -8,7 +8,7 @@
 - 관찰 도구: VPC 내부 부하 발생기에서 1초 간격 HTTP probe, Target Group·ASG·RDS 상태 조회
 - 안전 장치: 장애 주입 스크립트는 `CONFIRM_LAB_FAILURE=true`와 lab 리소스 검증이 모두 필요하다.
 
-이번 실행은 앱·DB·캐시 계층의 핵심 복구 경로를 다뤘다. AZ NACL 차단, Read Replica 장애, SQS·Outbox, 운영 스냅샷 복구는 별도 실험으로 분리한다.
+이번 실행은 앱·DB·캐시 계층의 핵심 복구 경로와 무중단 Instance Refresh를 다뤘다. AZ NACL 차단, Read Replica 장애, SQS·Outbox, 운영 스냅샷 복구는 별도 실험으로 분리한다.
 
 ## F1. 앱 인스턴스 1대 종료
 
@@ -41,6 +41,39 @@ loadtest/lab/inject-app-instance-failure.sh <target-instance-id>
 - 이후 Target Group이 다시 2대 `healthy`인 것을 확인했다. 다만 ALB가 새 인스턴스를 `healthy`로 전환한 정확한 시각은 별도 수집하지 않아 전체 용량 복구 시간은 확정값으로 기록하지 않는다.
 
 원본 probe: `/opt/botem-loadtest/results/20261203-f1-app-termination-probe.csv`
+
+## F3. 부하 중 ASG Instance Refresh
+
+### 가설
+
+ASG가 최소 healthy 비율을 100%로 유지한 채 인스턴스를 순차 교체하면, 기존 인스턴스를 종료하기 전에 교체 인스턴스가 Target Group `healthy` 상태가 되어 공개 조회 API가 중단되지 않는다.
+
+### 주입 방법
+
+```bash
+CONFIRM_LAB_FAILURE=true \
+AWS_PROFILE=botem-terraform \
+loadtest/lab/inject-instance-refresh.sh
+```
+
+스크립트는 `MinHealthyPercentage=100`, `InstanceWarmup=180초`로 Rolling Refresh를 시작하며, 진행 중인 Refresh가 있으면 중복 실행을 막는다.
+
+### 결과
+
+| 항목 | 실측값 |
+|---|---|
+| Refresh 시작 | 14:30:15 UTC |
+| Refresh 완료 | 14:38:28 UTC |
+| 전체 소요 시간 | 약 8분 13초 |
+| 공개 API probe | 575건 모두 HTTP 200 |
+| 비정상 probe | 0건 |
+| 완료 후 Target Group | 교체 인스턴스 2대 모두 `healthy` |
+
+- 첫 번째 교체 인스턴스가 `healthy`가 된 뒤 기존 인스턴스를 drain했고, 두 번째 인스턴스도 같은 순서로 교체했다.
+- 100% healthy 정책과 180초 warm-up 때문에 교체 시간은 길어졌지만, 1초 간격으로 관찰한 공개 조회 API에서는 오류가 없었다.
+- 이 결과는 읽기 API의 가용성 측정이다. 쓰기 요청의 중복 처리·세션 지속성은 별도 시나리오로 검증해야 한다.
+
+원본 probe: `/opt/botem-loadtest/results/20261203-f3-instance-refresh-probe.csv`
 
 ## F4. RDS Multi-AZ 강제 장애 조치
 
@@ -107,6 +140,6 @@ loadtest/lab/inject-cache-failover.sh
 
 1. Target Group 모든 인스턴스와 RDS가 정상 상태인지 확인한다.
 2. 부하 발생기에서 `loadtest/lab/run-availability-probe.sh`를 먼저 실행한다.
-3. 별도 터미널에서 F1 또는 F4 주입 스크립트를 실행한다.
+3. 별도 터미널에서 대상 장애 주입 스크립트를 실행한다.
 4. probe CSV의 첫 비정상 시각, 마지막 비정상 시각, 첫 안정 성공 시각을 기록한다.
 5. 다음 실험 전 Target Group과 RDS가 모두 정상으로 복구됐는지 확인한다.
