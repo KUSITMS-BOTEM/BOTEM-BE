@@ -1,5 +1,5 @@
 # ALB·ASG 검증용 DB다. Multi-AZ primary와 다른 AZ의 읽기 복제본으로 장애 조치·읽기 분산을 검증한다.
-# 마스터 비밀번호는 RDS가 Secrets Manager에 관리하며 Terraform State에는 저장하지 않는다.
+# 마스터 비밀번호는 password_wo로 전달해 Terraform State에 저장하지 않는다.
 
 variable "lab_db_instance_class" {
   description = "lab RDS 인스턴스 유형"
@@ -85,6 +85,9 @@ resource "aws_db_instance" "read_replica" {
   availability_zone          = one([for az in local.azs : az if az != aws_db_instance.app.availability_zone])
   vpc_security_group_ids     = [aws_security_group.database.id]
   publicly_accessible        = false
+  # 원본과 동일하게 암호화한다. 생략하면 provider가 null로 비교해 replica 교체를 계획할 수 있다.
+  storage_encrypted          = true
+  max_allocated_storage      = 100
   auto_minor_version_upgrade = true
   copy_tags_to_snapshot      = true
   deletion_protection        = false
