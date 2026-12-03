@@ -1,7 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-dnf install -y curl tar git mariadb105
+# Amazon Linux 2023에는 curl-minimal이 기본 포함돼 있어 별도 curl 설치 시 충돌한다.
+dnf install -y tar git mariadb105
 
 K6_VERSION='${k6_version}'
 K6_ARCHIVE="k6-v$${K6_VERSION}-linux-amd64.tar.gz"

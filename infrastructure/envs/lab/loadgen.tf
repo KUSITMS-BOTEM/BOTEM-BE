@@ -88,6 +88,8 @@ resource "aws_instance" "load_generator" {
   associate_public_ip_address = true
   iam_instance_profile        = aws_iam_instance_profile.load_generator.name
   vpc_security_group_ids      = [aws_security_group.load_generator.id]
+  # user-data는 k6 실행 환경 그 자체이므로 바뀌면 기존 인스턴스를 교체해 다시 실행한다.
+  user_data_replace_on_change = true
 
   metadata_options {
     http_endpoint               = "enabled"
