@@ -63,7 +63,6 @@ resource "aws_db_instance" "app" {
 
   # RDS 관리형 Secrets Manager 비밀번호는 MySQL Read Replica 원본으로 쓸 수 없다.
   # password_wo는 state에 비밀번호를 남기지 않으며 Terraform 1.11 이상에서 지원한다.
-  manage_master_user_password = false
   password_wo                 = var.lab_db_master_password
   password_wo_version         = 1
   # 같은 리전 Read Replica는 자동 백업이 필요하다. lab 비용을 제한하기 위해 최소 1일만 보관한다.
