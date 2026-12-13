@@ -6,7 +6,9 @@ set -euo pipefail
 
 RESULT_DIR="${RESULT_DIR:-/tmp/botem-loadtest-metrics}"
 RUN_ID="${RUN_ID:?RUN_ID가 필요합니다.}"
-PROMETHEUS_URL="${PROMETHEUS_URL:-http://127.0.0.1:8080/actuator/prometheus}"
+# dev EC2의 blue 컨테이너는 Docker가 127.0.0.1:8081로 바인딩한다.
+# 배포 슬롯이나 포트가 달라진 경우에만 환경 변수로 명시적으로 덮어쓴다.
+PROMETHEUS_URL="${PROMETHEUS_URL:-http://127.0.0.1:8081/actuator/prometheus}"
 INTERVAL_SECONDS="${INTERVAL_SECONDS:-10}"
 DURATION_SECONDS="${DURATION_SECONDS:?DURATION_SECONDS가 필요합니다.}"
 

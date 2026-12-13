@@ -33,6 +33,8 @@ loadtest/dev/run-public-read-profile.sh baseline
 
 앱·RDS·MySQL 관측 원본 수집 절차와 파일 규칙은 [dev 결과 디렉터리 안내](results/dev/README.md)를 따른다. CloudWatch는 EC2 CPU·네트워크와 RDS CPU·메모리·커넥션·I/O 지연을, 앱 서버 내부 Prometheus는 HikariCP·JVM 지표를 수집한다.
 
+dev 환경의 관측 범위, 프로필별 판단 기준, 결과 해석 원칙은 [단계형 부하 테스트와 병목 관측 문서](../docs/architecture/11-dev-load-test-observability.md)에 정리한다.
+
 ### dev 보태기 동시성 테스트
 
 쓰기 테스트는 반드시 **dev 전용·진행 중인 테스트 펀딩**을 사용한다. 테스트가 비회원 보탬 레코드를 생성하므로, 일반 데모 펀딩이나 팀원이 사용하는 펀딩의 공유 키를 사용하면 안 된다.
