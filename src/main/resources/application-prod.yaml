@@ -4,6 +4,8 @@ server:
 rate-limit:
   # Nginx만 앱 포트에 접근하고 X-Real-IP를 실제 접속 IP로 덮어쓴다.
   client-ip-source: real-ip
+  # dev 부하 테스트 기간에만 비회원 보태기 동시성 요청을 관측할 수 있도록 일시 상향한다.
+  contribution-per-minute: 1000
 
 spring:
   datasource:
