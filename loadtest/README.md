@@ -31,6 +31,8 @@ loadtest/dev/run-public-read-profile.sh baseline
 
 `STEP_RPS`, `STRESS_RPS`, `LOAD_RPS`, `STEP_DURATION`, `LOAD_DURATION`, `SOAK_DURATION` 환경 변수로 부하를 조정한다. 결과는 `loadtest/results/dev/`에 Markdown 요약, k6 원본 JSON, 실행 시각·Git SHA·부하 설정 메타데이터로 함께 기록한다.
 
+앱·RDS·MySQL 관측 원본 수집 절차와 파일 규칙은 [dev 결과 디렉터리 안내](results/dev/README.md)를 따른다. CloudWatch는 EC2 CPU·네트워크와 RDS CPU·메모리·커넥션·I/O 지연을, 앱 서버 내부 Prometheus는 HikariCP·JVM 지표를 수집한다.
+
 ## 실행 방법
 
 ```bash
