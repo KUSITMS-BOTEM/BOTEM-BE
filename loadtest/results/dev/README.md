@@ -8,6 +8,7 @@
 |---|---|
 | `<RUN_ID>-summary.md` | k6 요청 수, RPS, 평균, p95, p99, 실패율 |
 | `<RUN_ID>-summary.json` | k6 원본 summary export |
+| `<RUN_ID>-samples.json` | 공개 조회의 타임스탬프별 k6 원본 지표. 단계별 지연·Spike 회복 시간 분석에 사용 |
 | `<RUN_ID>-metadata.env` | 시작 시각, Git SHA, 부하 단계 설정 |
 | `observability/<RUN_ID>-cloudwatch.json` | EC2·RDS CloudWatch 원본 지표 |
 | `observability/<RUN_ID>/` | 앱 서버 내부 Prometheus snapshot |
@@ -18,6 +19,7 @@
 
 1. 테스트 전 MySQL snapshot을 저장한다.
    ```bash
+   mkdir -p loadtest/results/dev/observability
    mysql -h <RDS_ENDPOINT> -u <USER> -p <DB_NAME> \
      < loadtest/observability/mysql-snapshot.sql \
      > loadtest/results/dev/observability/<RUN_ID>-mysql-before.txt
@@ -28,3 +30,5 @@
 5. MySQL snapshot을 다시 저장하고 before/after 차이를 분석한다.
 
 CloudWatch는 기본 1분 단위 지표이므로, 1분보다 짧은 테스트는 API 지연 추세만 참고하고 DB 지표의 단정 근거로 사용하지 않는다.
+
+`step-load`와 `stress`의 단계 경계는 `metadata.env`의 `started_at_utc`, `step_duration`, `step_rps` 또는 `stress_rps`로 계산한다. `spike`는 시작 시각부터 30초·40초·100초 경계를 기준으로 `samples.json`의 지연과 회복 시간을 분석한다.

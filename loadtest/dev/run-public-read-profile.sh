@@ -8,7 +8,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 K6_DIR="$ROOT_DIR/loadtest/k6"
 RESULT_DIR="${RESULT_DIR:-$ROOT_DIR/loadtest/results/dev}"
 PROFILE="${1:-}"
-RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-${PROFILE}"
+RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-${PROFILE}}"
 
 : "${BASE_URL:?BASE_URL에 dev API 주소를 입력하세요.}"
 : "${SHARE_KEYS:?SHARE_KEYS에 테스트용 공개 펀딩 공유 키를 입력하세요.}"
@@ -50,6 +50,7 @@ mkdir -p "$RESULT_DIR"
 RESULT_DIR="$(cd "$RESULT_DIR" && pwd)"
 summary="$RESULT_DIR/$RUN_ID-summary.md"
 raw_summary="$RESULT_DIR/$RUN_ID-summary.json"
+raw_samples="$RESULT_DIR/$RUN_ID-samples.json"
 metadata="$RESULT_DIR/$RUN_ID-metadata.env"
 
 {
@@ -61,12 +62,20 @@ metadata="$RESULT_DIR/$RUN_ID-metadata.env"
   echo "step_rps=${STEP_RPS:-10,20,30,40,50}"
   echo "load_rps=${LOAD_RPS:-30}"
   echo "stress_rps=${STRESS_RPS:-50,75,100,150,200}"
+  echo "baseline_rps=${BASELINE_RPS:-10}"
+  echo "spike_rps=${SPIKE_RPS:-100}"
+  echo "step_duration=${STEP_DURATION:-1m}"
+  echo "load_duration=${LOAD_DURATION:-30m}"
+  echo "soak_duration=${SOAK_DURATION:-1h}"
+  echo "pre_allocated_vus=${PRE_ALLOCATED_VUS:-20}"
+  echo "max_vus=${MAX_VUS:-200}"
 } > "$metadata"
 
 cd "$K6_DIR"
-READ_PROFILE="$PROFILE" SUMMARY_FILE="$summary" \
-  k6 run --summary-export "$raw_summary" dev-public-read.js
+RUN_ID="$RUN_ID" READ_PROFILE="$PROFILE" SUMMARY_FILE="$summary" \
+  k6 run --summary-export "$raw_summary" --out "json=$raw_samples" dev-public-read.js
 
 echo "결과: $summary"
 echo "원본 요약: $raw_summary"
+echo "시계열 원본: $raw_samples"
 echo "실행 메타데이터: $metadata"

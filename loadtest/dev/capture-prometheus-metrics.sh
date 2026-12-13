@@ -23,12 +23,22 @@ deadline=$((SECONDS + DURATION_SECONDS))
 while (( SECONDS < deadline )); do
   timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
   output="$RESULT_DIR/$RUN_ID/$timestamp-prometheus.txt"
+  error_output="$RESULT_DIR/$RUN_ID/$timestamp-prometheus-error.txt"
+  remaining_seconds=$((deadline - SECONDS))
 
-  curl --fail --silent --show-error "$PROMETHEUS_URL" \
+  if curl --fail --silent --show-error --max-time "$remaining_seconds" "$PROMETHEUS_URL" \
+    2> "$error_output" \
     | awk '/^(hikaricp_connections_|jvm_memory_used_bytes|jvm_gc_pause_seconds|process_cpu_usage|system_cpu_usage|jvm_threads_live_threads)/' \
-    > "$output"
+    > "$output"; then
+    rm -f "$error_output"
+  else
+    rm -f "$output"
+    echo "Prometheus 수집 실패: $timestamp" >&2
+  fi
 
-  sleep "$INTERVAL_SECONDS"
+  remaining_seconds=$((deadline - SECONDS))
+  (( remaining_seconds > 0 )) || break
+  sleep "$(( remaining_seconds < INTERVAL_SECONDS ? remaining_seconds : INTERVAL_SECONDS ))"
 done
 
 echo "Prometheus snapshot directory: $RESULT_DIR/$RUN_ID"

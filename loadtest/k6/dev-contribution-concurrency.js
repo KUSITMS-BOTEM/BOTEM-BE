@@ -99,3 +99,22 @@ export function sameNameGuest(data) {
     const response = contribute(`중복테스트-${data.runId}`, `${data.runId}-duplicate-${__VU}-${__ITER}`);
     check(response, { 'same name is created or rejected': (result) => result.status === 201 || result.status === 409 });
 }
+
+export function handleSummary(data) {
+    const duration = data.metrics.http_req_duration?.values || {};
+    const failed = data.metrics.http_req_failed?.values || {};
+    const createdCount = data.metrics.contribution_created?.values?.count || 0;
+    const duplicatedCount = data.metrics.contribution_duplicated_name?.values?.count || 0;
+    const rateLimitedCount = data.metrics.contribution_rate_limited?.values?.count || 0;
+    const unexpectedCount = data.metrics.contribution_unexpected_response?.values?.count || 0;
+    const table = [
+        '| 생성 성공 | 중복 거부 | 요청 제한 | 예상 밖 응답 | 평균(ms) | p95(ms) | p99(ms) | HTTP 실패율 |',
+        '|---|---|---|---|---|---|---|---|',
+        `| ${createdCount} | ${duplicatedCount} | ${rateLimitedCount} | ${unexpectedCount} | ${(duration.avg || 0).toFixed(1)} | ${(duration['p(95)'] || 0).toFixed(1)} | ${(duration['p(99)'] || 0).toFixed(1)} | ${((failed.rate || 0) * 100).toFixed(2)}% |`,
+    ].join('\n');
+
+    return {
+        stdout: `\n${table}\n`,
+        [__ENV.SUMMARY_FILE || 'contribution-concurrency-summary.md']: table,
+    };
+}

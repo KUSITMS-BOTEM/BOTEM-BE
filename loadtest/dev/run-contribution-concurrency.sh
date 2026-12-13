@@ -7,7 +7,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 K6_DIR="$ROOT_DIR/loadtest/k6"
 RESULT_DIR="${RESULT_DIR:-$ROOT_DIR/loadtest/results/dev}"
-RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-contribution-concurrency"
+RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-contribution-concurrency}"
 
 : "${BASE_URL:?BASE_URL에 dev API 주소를 입력하세요.}"
 : "${FUNDING_SHARE_KEY:?FUNDING_SHARE_KEY에 dev 전용 테스트 펀딩 공유 키를 입력하세요.}"
@@ -54,7 +54,7 @@ metadata="$RESULT_DIR/$RUN_ID-metadata.env"
 } > "$metadata"
 
 cd "$K6_DIR"
-SUMMARY_FILE="$summary" k6 run --summary-export "$raw_summary" dev-contribution-concurrency.js
+RUN_ID="$RUN_ID" SUMMARY_FILE="$summary" k6 run --summary-export "$raw_summary" dev-contribution-concurrency.js
 
 echo "결과: $summary"
 echo "원본 요약: $raw_summary"
