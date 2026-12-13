@@ -1,0 +1,101 @@
+import http from 'k6/http';
+import { check } from 'k6';
+import { Counter } from 'k6/metrics';
+import { BASE_URL } from './common.js';
+
+// dev 전용 테스트 펀딩 하나에 동시에 비회원 보태기를 보낸다.
+// 요청 제한을 일시 상향한 dev 환경에서만 실행하며, 실제 사용자 펀딩에는 사용하지 않는다.
+const FUNDING_SHARE_KEY = __ENV.FUNDING_SHARE_KEY;
+const CONTRIBUTION_COUNT = positiveInteger('CONTRIBUTION_COUNT', 20);
+const CONCURRENCY = positiveInteger('CONCURRENCY', 20);
+const DUPLICATE_ATTEMPTS = positiveInteger('DUPLICATE_ATTEMPTS', 10);
+const CONTRIBUTION_AMOUNT = positiveInteger('CONTRIBUTION_AMOUNT', 1000);
+
+const created = new Counter('contribution_created');
+const duplicatedName = new Counter('contribution_duplicated_name');
+const rateLimited = new Counter('contribution_rate_limited');
+const unexpected = new Counter('contribution_unexpected_response');
+
+if (!FUNDING_SHARE_KEY) {
+    throw new Error('FUNDING_SHARE_KEY에 dev 전용 테스트 펀딩 공유 키가 필요합니다.');
+}
+
+function positiveInteger(name, defaultValue) {
+    const value = Number(__ENV[name] || defaultValue);
+    if (!Number.isInteger(value) || value < 1) {
+        throw new Error(`${name}은 1 이상의 정수여야 합니다.`);
+    }
+    return value;
+}
+
+export const options = {
+    scenarios: {
+        distinct_guests: {
+            executor: 'shared-iterations',
+            vus: Math.min(CONCURRENCY, CONTRIBUTION_COUNT),
+            iterations: CONTRIBUTION_COUNT,
+            exec: 'distinctGuest',
+        },
+        same_name_guests: {
+            executor: 'shared-iterations',
+            vus: Math.min(CONCURRENCY, DUPLICATE_ATTEMPTS),
+            iterations: DUPLICATE_ATTEMPTS,
+            exec: 'sameNameGuest',
+            startTime: '15s',
+        },
+    },
+    thresholds: {
+        'contribution_created{scenario:distinct_guests}': [`count==${CONTRIBUTION_COUNT}`],
+        'contribution_created{scenario:same_name_guests}': ['count==1'],
+        'contribution_duplicated_name{scenario:same_name_guests}': [`count==${DUPLICATE_ATTEMPTS - 1}`],
+        contribution_rate_limited: ['count==0'],
+        contribution_unexpected_response: ['count==0'],
+    },
+    summaryTrendStats: ['avg', 'med', 'p(95)', 'p(99)', 'max'],
+};
+
+export function setup() {
+    return { runId: __ENV.RUN_ID || Date.now().toString(36) };
+}
+
+function contribute(participantName, requestKey) {
+    const response = http.post(
+        `${BASE_URL}/api/fundings/share/${FUNDING_SHARE_KEY}/contributions`,
+        JSON.stringify({
+            requestKey,
+            participantName,
+            amount: CONTRIBUTION_AMOUNT,
+            message: 'dev 부하 테스트 보탬입니다.',
+            paperTemplateCode: 'LIME_DOT_GRID',
+            guestPassword: '1234',
+        }),
+        {
+            headers: { 'Content-Type': 'application/json' },
+            tags: { name: 'POST /api/fundings/share/{shareKey}/contributions' },
+        },
+    );
+
+    if (response.status === 201) {
+        created.add(1);
+    } else if (response.status === 409 && response.json('error.code') === 'FUNDING_032') {
+        duplicatedName.add(1);
+    } else if (response.status === 429) {
+        rateLimited.add(1);
+    } else {
+        unexpected.add(1);
+    }
+    return response;
+}
+
+export function distinctGuest(data) {
+    const response = contribute(
+        `부하테스트-${data.runId}-${__VU}-${__ITER}`,
+        `${data.runId}-distinct-${__VU}-${__ITER}`,
+    );
+    check(response, { 'distinct guest created': (result) => result.status === 201 });
+}
+
+export function sameNameGuest(data) {
+    const response = contribute(`중복테스트-${data.runId}`, `${data.runId}-duplicate-${__VU}-${__ITER}`);
+    check(response, { 'same name is created or rejected': (result) => result.status === 201 || result.status === 409 });
+}
