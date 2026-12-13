@@ -71,6 +71,8 @@ function contribute(participantName, requestKey) {
         }),
         {
             headers: { 'Content-Type': 'application/json' },
+            // 동일 이름 경쟁에서 발생하는 409은 이 시나리오의 기대 결과다. 세부 오류 코드는 아래에서 별도로 검증한다.
+            responseCallback: http.expectedStatuses(201, 409),
             tags: { name: 'POST /api/fundings/share/{shareKey}/contributions' },
         },
     );
@@ -87,16 +89,21 @@ function contribute(participantName, requestKey) {
     return response;
 }
 
+function shortRunId(data) {
+    return data.runId.slice(0, 16);
+}
+
 export function distinctGuest(data) {
+    // participantName은 최대 50자다. 전체 RUN_ID를 넣으면 실행 ID 접미사에 따라 길이 제한을 초과할 수 있다.
     const response = contribute(
-        `부하테스트-${data.runId}-${__VU}-${__ITER}`,
+        `부하-${shortRunId(data)}-${__VU}-${__ITER}`,
         `${data.runId}-distinct-${__VU}-${__ITER}`,
     );
     check(response, { 'distinct guest created': (result) => result.status === 201 });
 }
 
 export function sameNameGuest(data) {
-    const response = contribute(`중복테스트-${data.runId}`, `${data.runId}-duplicate-${__VU}-${__ITER}`);
+    const response = contribute(`중복-${shortRunId(data)}`, `${data.runId}-duplicate-${__VU}-${__ITER}`);
     check(response, { 'same name is created or rejected': (result) => result.status === 201 || result.status === 409 });
 }
 

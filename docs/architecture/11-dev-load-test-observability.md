@@ -15,7 +15,7 @@
 |---|---|---|
 | 앱 인스턴스 | SSM Agent online | 서버 내부 지표 수집 및 실행 상태 확인 |
 | 외부 Actuator | `/actuator/health` 외부 404 | Actuator를 외부 공개하지 않음 |
-| 내부 Prometheus | `127.0.0.1:8081/actuator/prometheus` | HikariCP·JVM 지표 수집 |
+| 내부 Prometheus | 활성 Blue/Green 컨테이너의 호스트 포트 `/actuator/prometheus` | HikariCP·JVM 지표 수집 |
 | HikariCP | max 10, idle 10, pending 0인 유휴 상태 확인 | 부하 중 active·pending·acquire 지표 비교 |
 | RDS CloudWatch | CPU·메모리·커넥션·I/O 지연 수집 가능 | API 지연과 DB 상태 상관 분석 |
 | RDS Performance Insights | 비활성화 | wait 분석은 MySQL `performance_schema` snapshot으로 보완 |
