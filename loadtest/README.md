@@ -4,6 +4,33 @@
 이어서 전체 API 기준선과 사용자 흐름 혼합 부하로 이 장비의 한계 지점과 병목을 찾는다 (#273).
 로컬 수치라 운영 성능 지표가 아니라 **병목 위치와 정합성 확인**이 목적이다.
 
+## dev 공개 조회 단계형 부하 테스트 (#356)
+
+`api.botem.me`가 서비스 오픈 전 dev 환경인 기간에만 실행한다. 공개 펀딩 상세 조회만 호출하며, 테스트용 공유 키를 명시적으로 입력해야 한다. 카카오 로그인·S3 업로드·보태기 등 외부 부작용 또는 데이터 변경이 있는 API는 이 스크립트에서 호출하지 않는다.
+
+원격 dev 대상은 실행 전 `LOADTEST_TARGET=dev`, `CONFIRM_DEV_LOADTEST=true`를 함께 지정해야 한다. 운영 전환 후에는 `api.botem.me`를 허용 대상에서 제거하거나 별도 dev 도메인으로 바꾼다.
+
+```bash
+BASE_URL=https://api.botem.me \
+LOADTEST_TARGET=dev \
+CONFIRM_DEV_LOADTEST=true \
+SHARE_KEYS='<테스트용_공유키_1>,<테스트용_공유키_2>' \
+loadtest/dev/run-public-read-profile.sh baseline
+```
+
+지원 프로필은 다음과 같다.
+
+| 프로필 | 기본 부하 | 목적 |
+|---|---|---|
+| `baseline` | 10 RPS · 5분 | 낮은 고정 부하 기준선 |
+| `step-load` | 10 → 50 RPS · 단계별 1분 | 단계별 병목 탐색 |
+| `load` | 30 RPS · 30분 | 예상 부하 지속 |
+| `stress` | 50 → 200 RPS · 단계별 1분 | 오류·지연 한계 탐색 |
+| `spike` | 10 → 100 RPS 급증 | 공유 링크 유입 급증 재현 |
+| `soak` | 10 RPS · 1시간 | 장시간 안정성 확인 |
+
+`STEP_RPS`, `STRESS_RPS`, `LOAD_RPS`, `STEP_DURATION`, `LOAD_DURATION`, `SOAK_DURATION` 환경 변수로 부하를 조정한다. 결과는 `loadtest/results/dev/`에 Markdown 요약, k6 원본 JSON, 실행 시각·Git SHA·부하 설정 메타데이터로 함께 기록한다.
+
 ## 실행 방법
 
 ```bash
