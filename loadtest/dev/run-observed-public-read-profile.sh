@@ -45,7 +45,7 @@ for value_name in WARMUP_DURATION_SECONDS WARMUP_RPS PROMETHEUS_DURATION_SECONDS
   fi
 done
 
-for command in aws k6 base64 tr; do
+for command in aws jq k6 base64 tr; do
   if ! command -v "$command" >/dev/null 2>&1; then
     echo "$command 명령이 필요합니다." >&2
     exit 1
@@ -55,13 +55,14 @@ done
 # SSM은 명령을 sh로 실행하므로, Bash 수집 스크립트를 파일로 복원해 shebang으로 실행한다.
 capture_script_base64="$(base64 < "$CAPTURE_SCRIPT" | tr -d '\n')"
 remote_command="printf '%s' '$capture_script_base64' | base64 -d > /tmp/capture-prometheus-metrics.sh && chmod 700 /tmp/capture-prometheus-metrics.sh && RUN_ID='$RUN_ID' RESULT_DIR='$PROMETHEUS_RESULT_DIR' DURATION_SECONDS='$PROMETHEUS_DURATION_SECONDS' INTERVAL_SECONDS='$PROMETHEUS_INTERVAL_SECONDS' /tmp/capture-prometheus-metrics.sh"
+ssm_parameters="$(jq -cn --arg command "$remote_command" '{commands: [$command]}')"
 
 prometheus_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 prometheus_command_id="$(
   aws ssm send-command \
     --document-name AWS-RunShellScript \
     --targets "Key=instanceids,Values=$EC2_INSTANCE_ID" \
-    --parameters commands="$remote_command" \
+    --parameters "$ssm_parameters" \
     --timeout-seconds "$((PROMETHEUS_DURATION_SECONDS + 60))" \
     --comment "Collect BOTEM dev load-test Prometheus metrics" \
     --profile "$AWS_PROFILE" \
