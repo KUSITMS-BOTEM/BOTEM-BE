@@ -1,0 +1,171 @@
+{
+    "metrics": {
+        "contribution_rate_limited": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count==0": false
+            }
+        },
+        "contribution_created{scenario:distinct_guests}": {
+            "count": 20,
+            "rate": 1.2775257290488016,
+            "thresholds": {
+                "count==20": false
+            }
+        },
+        "data_sent": {
+            "count": 61022,
+            "rate": 3897.8587519007983
+        },
+        "iteration_duration": {
+            "max": 1270.452208,
+            "avg": 976.2203264666664,
+            "med": 1086.0401044999999,
+            "p(95)": 1246.9290584,
+            "p(99)": 1264.96011579
+        },
+        "contribution_duplicated_name{scenario:same_name_guests}": {
+            "count": 9,
+            "rate": 0.5748865780719608,
+            "thresholds": {
+                "count==9": false
+            }
+        },
+        "vus": {
+            "value": 0,
+            "min": 0,
+            "max": 20
+        },
+        "http_req_tls_handshaking": {
+            "avg": 43.83133333333333,
+            "med": 42.191,
+            "p(95)": 69.32525,
+            "p(99)": 72.23439,
+            "max": 73.339
+        },
+        "iterations": {
+            "count": 30,
+            "rate": 1.9162885935732024
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 30,
+            "value": 0
+        },
+        "contribution_unexpected_response": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count==0": false
+            }
+        },
+        "data_received": {
+            "count": 174952,
+            "rate": 11175.284067427297
+        },
+        "http_req_connecting": {
+            "med": 11.018999999999998,
+            "p(95)": 100.77405,
+            "p(99)": 100.81853,
+            "max": 100.831,
+            "avg": 39.00463333333333
+        },
+        "vus_max": {
+            "value": 30,
+            "min": 30,
+            "max": 30
+        },
+        "http_req_duration": {
+            "med": 1026.4425,
+            "p(95)": 1175.05135,
+            "p(99)": 1196.83943,
+            "max": 1203.258,
+            "avg": 886.1938333333333
+        },
+        "http_req_receiving": {
+            "avg": 0.26940000000000003,
+            "med": 0.1065,
+            "p(95)": 0.23309999999999995,
+            "p(99)": 3.464749999999999,
+            "max": 4.777
+        },
+        "checks": {
+            "passes": 30,
+            "fails": 0,
+            "value": 1
+        },
+        "contribution_created": {
+            "count": 21,
+            "rate": 1.3414020155012416
+        },
+        "http_req_duration{expected_response:true}": {
+            "avg": 886.1938333333333,
+            "med": 1026.4425,
+            "p(95)": 1175.05135,
+            "p(99)": 1196.83943,
+            "max": 1203.258
+        },
+        "contribution_duplicated_name": {
+            "count": 9,
+            "rate": 0.5748865780719608
+        },
+        "http_req_sending": {
+            "avg": 0.34546666666666664,
+            "med": 0.037,
+            "p(95)": 0.4447999999999997,
+            "p(99)": 5.995049999999997,
+            "max": 8.215
+        },
+        "http_req_waiting": {
+            "max": 1203.141,
+            "avg": 885.5789666666668,
+            "med": 1022.117,
+            "p(95)": 1174.9039,
+            "p(99)": 1196.7163400000002
+        },
+        "contribution_created{scenario:same_name_guests}": {
+            "rate": 0.06387628645244008,
+            "count": 1,
+            "thresholds": {
+                "count==1": false
+            }
+        },
+        "http_reqs": {
+            "rate": 1.9162885935732024,
+            "count": 30
+        },
+        "http_req_blocked": {
+            "med": 75.858,
+            "p(95)": 145.59635,
+            "p(99)": 147.20059,
+            "max": 147.441,
+            "avg": 86.19473333333332
+        }
+    },
+    "setup_data": {
+        "runId": "20261214T123822Z-contribution-repeat-2"
+    },
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+                "distinct guest created": {
+                    "passes": 20,
+                    "fails": 0,
+                    "name": "distinct guest created",
+                    "path": "::distinct guest created",
+                    "id": "920b8bfe65b5b7eb22a0be874cd74149"
+                },
+                "same name is created or rejected": {
+                    "fails": 0,
+                    "name": "same name is created or rejected",
+                    "path": "::same name is created or rejected",
+                    "id": "abfe874d9d5c1ef753bd73555670dfba",
+                    "passes": 10
+                }
+            }
+    }
+}
