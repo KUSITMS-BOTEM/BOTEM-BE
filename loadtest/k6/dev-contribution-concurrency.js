@@ -89,21 +89,27 @@ function contribute(participantName, requestKey) {
     return response;
 }
 
-function shortRunId(data) {
-    return data.runId.slice(0, 16);
+function participantRunToken(data) {
+    // 반복 실행은 같은 RUN_GROUP_ID 뒤에 회차 접미사를 붙인다. 앞부분만 자르면 회차가 사라져
+    // 이전 회차의 비회원 이름과 충돌하므로, 앞·뒤를 함께 남겨 50자 제한 안에서 실행별 고유성을 유지한다.
+    const normalizedRunId = data.runId.replace(/[^A-Za-z0-9]/g, '');
+    if (normalizedRunId.length <= 20) {
+        return normalizedRunId;
+    }
+    return `${normalizedRunId.slice(0, 8)}${normalizedRunId.slice(-12)}`;
 }
 
 export function distinctGuest(data) {
-    // participantName은 최대 50자다. 전체 RUN_ID를 넣으면 실행 ID 접미사에 따라 길이 제한을 초과할 수 있다.
+    // participantName은 최대 50자다. 실행별 토큰과 VU·iteration을 조합해 반복 회차 간 충돌을 피한다.
     const response = contribute(
-        `부하-${shortRunId(data)}-${__VU}-${__ITER}`,
+        `부하-${participantRunToken(data)}-${__VU}-${__ITER}`,
         `${data.runId}-distinct-${__VU}-${__ITER}`,
     );
     check(response, { 'distinct guest created': (result) => result.status === 201 });
 }
 
 export function sameNameGuest(data) {
-    const response = contribute(`중복-${shortRunId(data)}`, `${data.runId}-duplicate-${__VU}-${__ITER}`);
+    const response = contribute(`중복-${participantRunToken(data)}`, `${data.runId}-duplicate-${__VU}-${__ITER}`);
     check(response, { 'same name is created or rejected': (result) => result.status === 201 || result.status === 409 });
 }
 

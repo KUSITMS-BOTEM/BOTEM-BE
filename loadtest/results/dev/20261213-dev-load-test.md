@@ -114,7 +114,7 @@ dev 앱 서버 내부에서 MySQL 상태를 각 측정 전후에 읽었다. 비�
 - Step Load: `20261213T144933Z-step-load-*`
 - Spike: `20261213T150229Z-spike-*`
 - 동시 보태기: `20261213T150200Z-contribution-concurrency-final-*`
-- Baseline 반복: `20261214T115100Z-baseline-repeat-{1,2}`, `20261214T121021Z-baseline-repeat-3`
+- Baseline 반복: `20261214T115100Z-baseline-repeat-1`, `20261214T120700Z-baseline-repeat-2`, `20261214T121021Z-baseline-repeat-3`
 - 동시 보태기 반복: `20261214T123707Z-contribution-repeat-1`, `20261214T123822Z-contribution-repeat-2`, `20261214T123925Z-contribution-repeat-3`
 - 지속 부하: `20261214T125232Z-load-17rps-10m`, `20261214T130349Z-load-30rps-30m`
 

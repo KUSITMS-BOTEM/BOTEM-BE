@@ -55,13 +55,11 @@ CloudWatch 기본 해상도는 1분이다. 따라서 1분 미만의 Spike 결과
 
 1. 팀에 실행 시간과 대상이 dev 환경임을 공유한다.
 2. 테스트용 공개 펀딩 공유 키와 쓰기 전용 펀딩을 준비한다.
-3. `run-observed-public-read-profile.sh`로 Prometheus 수집을 먼저 시작하고, 5 RPS·60초 워밍업 뒤 같은 `RUN_ID`의 k6 본 측정을 실행한다.
-4. MySQL snapshot을 실행 전 저장한다.
-5. k6 프로필을 한 번 실행하고 `RUN_ID`, 시작·종료 시각을 남긴다.
-6. 같은 시각 범위의 CloudWatch 원본을 저장한다.
-7. MySQL snapshot을 실행 후 다시 저장한다.
-8. Baseline과 동시 보태기 시나리오는 최소 3회 실행해 중앙값·편차를 기록한다.
-9. 다음 프로필 전에 쓰기 테스트 데이터와 요청 제한 설정을 정리한다.
+3. 동시 보태기처럼 쓰기 부하를 실행할 때는 k6 실행 전 MySQL snapshot을 저장한다. `run-contribution-concurrency-repeat.sh`는 각 회차의 before/after snapshot과 k6 실행을 묶어 처리한다.
+4. 공개 조회는 `run-observed-public-read-profile.sh`를 한 번 실행한다. 이 실행기가 Prometheus 수집 시작, 5 RPS·60초 워밍업, 같은 `RUN_ID`의 k6 본 측정까지 수행하므로 별도 k6 실행 단계를 추가하지 않는다.
+5. 같은 시각 범위의 CloudWatch 원본을 저장한다.
+6. Baseline과 동시 보태기 시나리오는 최소 3회 실행해 중앙값·편차를 기록한다.
+7. 다음 프로필 전에 쓰기 테스트 데이터와 요청 제한 설정을 정리한다.
 
 ## 결과 기록 규칙
 

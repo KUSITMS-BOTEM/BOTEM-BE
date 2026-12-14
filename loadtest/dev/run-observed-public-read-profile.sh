@@ -23,6 +23,26 @@ PROMETHEUS_RESULT_DIR="${PROMETHEUS_RESULT_DIR:-/tmp/botem-loadtest-metrics}"
 : "${SHARE_KEYS:?SHARE_KEYS에 테스트용 공개 펀딩 공유 키를 입력하세요.}"
 : "${EC2_INSTANCE_ID:?EC2_INSTANCE_ID에 dev 앱 EC2 인스턴스 ID를 입력하세요.}"
 
+# 워밍업도 실제 HTTP 요청이므로, Prometheus 수집과 워밍업 전에 본 측정과 같은 대상·승인 조건을 확인한다.
+host="${BASE_URL#*://}"
+host="${host%%/*}"
+host="${host%%:*}"
+
+case "$host" in
+  localhost|127.0.0.1)
+    ;;
+  api.botem.me)
+    if [[ "${LOADTEST_TARGET:-}" != "dev" || "${CONFIRM_DEV_LOADTEST:-}" != "true" ]]; then
+      echo "api.botem.me 실행에는 LOADTEST_TARGET=dev와 CONFIRM_DEV_LOADTEST=true가 필요합니다." >&2
+      exit 1
+    fi
+    ;;
+  *)
+    echo "허용되지 않은 부하 테스트 대상입니다: $host" >&2
+    exit 1
+    ;;
+esac
+
 case "$PROFILE" in
   baseline|step-load|load|stress|spike|soak)
     ;;
