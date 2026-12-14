@@ -92,3 +92,7 @@ bash loadtest/dev/run-observed-public-read-profile.sh baseline
 ```
 
 `load`, `soak`처럼 본 측정이 15분보다 길면 `PROMETHEUS_DURATION_SECONDS`를 워밍업과 본 측정 시간의 합보다 길게 지정한다. `warmup_exit_code`가 0이 아니면 본 측정 수치와 분리해 원인을 확인한다.
+
+### 동시 보태기 반복 실행
+
+동시 보태기는 펀딩 행 잠금과 중복 이름 제약을 함께 검증하므로, 각 반복 전후에 MySQL snapshot을 남긴다. `MYSQL_PASSWORD`는 셸 환경변수로만 주입하고 결과 파일·메타데이터·로그에는 기록하지 않는다. 실행 계정에는 대상 스키마와 `performance_schema` 조회 권한이 필요하다.
