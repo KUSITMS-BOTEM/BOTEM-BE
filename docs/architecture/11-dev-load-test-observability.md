@@ -55,12 +55,12 @@ CloudWatch 기본 해상도는 1분이다. 따라서 1분 미만의 Spike 결과
 
 1. 팀에 실행 시간과 대상이 dev 환경임을 공유한다.
 2. 테스트용 공개 펀딩 공유 키와 쓰기 전용 펀딩을 준비한다.
-3. MySQL snapshot을 실행 전 저장한다.
-4. 앱 EC2 내부에서 Prometheus snapshot 수집을 시작한다.
+3. `run-observed-public-read-profile.sh`로 Prometheus 수집을 먼저 시작하고, 5 RPS·60초 워밍업 뒤 같은 `RUN_ID`의 k6 본 측정을 실행한다.
+4. MySQL snapshot을 실행 전 저장한다.
 5. k6 프로필을 한 번 실행하고 `RUN_ID`, 시작·종료 시각을 남긴다.
 6. 같은 시각 범위의 CloudWatch 원본을 저장한다.
 7. MySQL snapshot을 실행 후 다시 저장한다.
-8. 같은 프로필을 최소 3회 실행해 중앙값·편차를 기록한다.
+8. Baseline과 동시 보태기 시나리오는 최소 3회 실행해 중앙값·편차를 기록한다.
 9. 다음 프로필 전에 쓰기 테스트 데이터와 요청 제한 설정을 정리한다.
 
 ## 결과 기록 규칙
@@ -75,3 +75,20 @@ CloudWatch 기본 해상도는 1분이다. 따라서 1분 미만의 Spike 결과
 - 단일 실행인지, 반복 실행의 중앙값인지
 
 한 번의 빠른 수치를 구조 개선 효과로 일반화하지 않는다. 예를 들어 p95가 증가했을 때 Hikari pending, RDS CPU, lock wait가 함께 증가했는지를 확인한 뒤에만 DB·커넥션 풀·애플리케이션 중 원인을 판단한다.
+
+### 공개 조회 통합 실행 예시
+
+```bash
+RUN_ID=<UTC_RUN_ID> \
+BASE_URL=https://api.botem.me \
+SHARE_KEYS=<TEST_SHARE_KEY> \
+EC2_INSTANCE_ID=<DEV_APP_EC2_INSTANCE_ID> \
+AWS_PROFILE=<AWS_PROFILE> \
+LOADTEST_TARGET=dev \
+CONFIRM_DEV_LOADTEST=true \
+WARMUP_DURATION_SECONDS=60 \
+PROMETHEUS_DURATION_SECONDS=900 \
+bash loadtest/dev/run-observed-public-read-profile.sh baseline
+```
+
+`load`, `soak`처럼 본 측정이 15분보다 길면 `PROMETHEUS_DURATION_SECONDS`를 워밍업과 본 측정 시간의 합보다 길게 지정한다. `warmup_exit_code`가 0이 아니면 본 측정 수치와 분리해 원인을 확인한다.
