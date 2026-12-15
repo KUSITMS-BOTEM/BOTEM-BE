@@ -26,6 +26,7 @@ PROMETHEUS_RESULT_DIR="${PROMETHEUS_RESULT_DIR:-/tmp/botem-loadtest-metrics}"
 # 워밍업도 실제 HTTP 요청이므로, Prometheus 수집과 워밍업 전에 본 측정과 같은 대상·승인 조건을 확인한다.
 host="${BASE_URL#*://}"
 host="${host%%/*}"
+host="${host##*@}"
 host="${host%%:*}"
 
 case "$host" in

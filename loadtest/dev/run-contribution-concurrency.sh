@@ -29,6 +29,7 @@ fi
 
 host="${BASE_URL#*://}"
 host="${host%%/*}"
+host="${host##*@}"
 host="${host%%:*}"
 if [[ "$host" != "api.botem.me" ]]; then
   echo "dev 쓰기 부하 테스트는 api.botem.me만 허용합니다: $host" >&2

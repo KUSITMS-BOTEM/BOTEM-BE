@@ -20,6 +20,7 @@ fi
 
 host="${BASE_URL#*://}"
 host="${host%%/*}"
+host="${host##*@}"
 host="${host%%:*}"
 
 case "$host" in

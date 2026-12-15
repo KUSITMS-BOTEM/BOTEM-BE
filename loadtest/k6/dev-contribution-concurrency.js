@@ -89,14 +89,19 @@ function contribute(participantName, requestKey) {
     return response;
 }
 
-function participantRunToken(data) {
-    // 반복 실행은 같은 RUN_GROUP_ID 뒤에 회차 접미사를 붙인다. 앞부분만 자르면 회차가 사라져
-    // 이전 회차의 비회원 이름과 충돌하므로, 앞·뒤를 함께 남겨 50자 제한 안에서 실행별 고유성을 유지한다.
-    const normalizedRunId = data.runId.replace(/[^A-Za-z0-9]/g, '');
-    if (normalizedRunId.length <= 20) {
-        return normalizedRunId;
+function shortHash(value, seed) {
+    let hash = seed;
+    for (let index = 0; index < value.length; index += 1) {
+        hash ^= value.charCodeAt(index);
+        hash = Math.imul(hash, 0x01000193);
     }
-    return `${normalizedRunId.slice(0, 8)}${normalizedRunId.slice(-12)}`;
+    return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+function participantRunToken(data) {
+    // 전체 실행 ID를 두 개의 짧은 해시로 축약한다. 그룹 시각과 회차 접미사가 모두 반영되어,
+    // 같은 날 반복 실행해도 50자 이름 제한 안에서 이전 비회원 이름과 충돌하지 않는다.
+    return `${shortHash(data.runId, 0x811c9dc5)}${shortHash(data.runId, 0x01000193)}`;
 }
 
 export function distinctGuest(data) {
