@@ -24,10 +24,13 @@ PROMETHEUS_RESULT_DIR="${PROMETHEUS_RESULT_DIR:-/tmp/botem-loadtest-metrics}"
 : "${EC2_INSTANCE_ID:?EC2_INSTANCE_ID에 dev 앱 EC2 인스턴스 ID를 입력하세요.}"
 
 # 워밍업도 실제 HTTP 요청이므로, Prometheus 수집과 워밍업 전에 본 측정과 같은 대상·승인 조건을 확인한다.
-host="${BASE_URL#*://}"
-host="${host%%/*}"
-host="${host##*@}"
-host="${host%%:*}"
+# 경로·쿼리·fragment는 허용하지 않고, 사용자 정보가 있더라도 실제 호스트로만 판단한다.
+base_url_pattern='^(https?)://([^/@?#]*@)?(localhost|127\.0\.0\.1|api\.botem\.me)(:[0-9]+)?$'
+if ! [[ "$BASE_URL" =~ $base_url_pattern ]]; then
+  echo "허용되지 않은 부하 테스트 대상 URL입니다." >&2
+  exit 1
+fi
+host="${BASH_REMATCH[3]}"
 
 case "$host" in
   localhost|127.0.0.1)

@@ -27,10 +27,15 @@ if ! command -v k6 >/dev/null 2>&1; then
   exit 1
 fi
 
-host="${BASE_URL#*://}"
-host="${host%%/*}"
-host="${host##*@}"
-host="${host%%:*}"
+# BASE_URL은 요청 경로를 덧붙이는 origin 값이다. 경로·쿼리·fragment는 허용하지 않고,
+# 사용자 정보가 있더라도 실제 호스트만 승인 판단과 메타데이터에 사용한다.
+base_url_pattern='^(https?)://([^/@?#]*@)?(localhost|127\.0\.0\.1|api\.botem\.me)(:[0-9]+)?$'
+if ! [[ "$BASE_URL" =~ $base_url_pattern ]]; then
+  echo "허용되지 않은 부하 테스트 대상 URL입니다." >&2
+  exit 1
+fi
+host="${BASH_REMATCH[3]}"
+metadata_base_url="${BASH_REMATCH[1]}://${host}${BASH_REMATCH[4]}"
 if [[ "$host" != "api.botem.me" ]]; then
   echo "dev 쓰기 부하 테스트는 api.botem.me만 허용합니다: $host" >&2
   exit 1
@@ -45,7 +50,7 @@ metadata="$RESULT_DIR/$RUN_ID-metadata.env"
 {
   echo "run_id=$RUN_ID"
   echo "scenario=contribution-concurrency"
-  echo "base_url=$BASE_URL"
+  echo "base_url=$metadata_base_url"
   echo "started_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "git_sha=$(git -C "$ROOT_DIR" rev-parse HEAD)"
   echo "contribution_count=${CONTRIBUTION_COUNT:-20}"
