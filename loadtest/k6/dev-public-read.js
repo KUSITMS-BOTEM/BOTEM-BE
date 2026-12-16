@@ -9,6 +9,7 @@ const SHARE_KEYS = (__ENV.SHARE_KEYS || '')
     .map((shareKey) => shareKey.trim())
     .filter(Boolean);
 const BASELINE_RPS = positiveInteger('BASELINE_RPS', 10);
+const BASELINE_DURATION = __ENV.BASELINE_DURATION || '5m';
 const LOAD_RPS = positiveInteger('LOAD_RPS', 30);
 const STEP_RPS = positiveIntegerList('STEP_RPS', '10,20,30,40,50');
 const STRESS_RPS = positiveIntegerList('STRESS_RPS', '50,75,100,150,200');
@@ -70,7 +71,7 @@ function rampingArrivalRateScenario(rates) {
 function scenarioForProfile() {
     switch (PROFILE) {
         case 'baseline':
-            return arrivalRateScenario(BASELINE_RPS, '5m');
+            return arrivalRateScenario(BASELINE_RPS, BASELINE_DURATION);
         case 'step-load':
             return rampingArrivalRateScenario(STEP_RPS);
         case 'load':

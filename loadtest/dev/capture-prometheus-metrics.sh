@@ -6,9 +6,15 @@ set -euo pipefail
 
 RESULT_DIR="${RESULT_DIR:-/tmp/botem-loadtest-metrics}"
 RUN_ID="${RUN_ID:?RUN_ID가 필요합니다.}"
-# dev EC2의 blue 컨테이너는 Docker가 127.0.0.1:8081로 바인딩한다.
-# 배포 슬롯이나 포트가 달라진 경우에만 환경 변수로 명시적으로 덮어쓴다.
-PROMETHEUS_URL="${PROMETHEUS_URL:-http://127.0.0.1:8081/actuator/prometheus}"
+# Blue/Green 전환 뒤에도 활성 앱 컨테이너의 호스트 포트를 찾아 내부 Actuator를 수집한다.
+# Docker를 쓰지 않는 환경이나 별도 주소를 쓸 때는 PROMETHEUS_URL로 명시적으로 지정한다.
+if [[ -n "${PROMETHEUS_URL:-}" ]]; then
+  prometheus_url="$PROMETHEUS_URL"
+else
+  app_container="$(docker ps --format '{{.Names}}' | awk '$1 == "botem-blue" || $1 == "botem-green" { print; exit }')"
+  app_port="$(docker port "$app_container" 8080/tcp | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p' | head -n 1)"
+  prometheus_url="http://127.0.0.1:${app_port}/actuator/prometheus"
+fi
 INTERVAL_SECONDS="${INTERVAL_SECONDS:-10}"
 DURATION_SECONDS="${DURATION_SECONDS:?DURATION_SECONDS가 필요합니다.}"
 
@@ -26,7 +32,7 @@ while (( SECONDS < deadline )); do
   error_output="$RESULT_DIR/$RUN_ID/$timestamp-prometheus-error.txt"
   remaining_seconds=$((deadline - SECONDS))
 
-  if curl --fail --silent --show-error --max-time "$remaining_seconds" "$PROMETHEUS_URL" \
+  if curl --fail --silent --show-error --max-time "$remaining_seconds" "$prometheus_url" \
     2> "$error_output" \
     | awk '/^(hikaricp_connections_|jvm_memory_used_bytes|jvm_gc_pause_seconds|process_cpu_usage|system_cpu_usage|jvm_threads_live_threads)/' \
     > "$output"; then

@@ -71,6 +71,8 @@ function contribute(participantName, requestKey) {
         }),
         {
             headers: { 'Content-Type': 'application/json' },
+            // 동일 이름 경쟁에서 발생하는 409은 이 시나리오의 기대 결과다. 세부 오류 코드는 아래에서 별도로 검증한다.
+            responseCallback: http.expectedStatuses(201, 409),
             tags: { name: 'POST /api/fundings/share/{shareKey}/contributions' },
         },
     );
@@ -87,16 +89,32 @@ function contribute(participantName, requestKey) {
     return response;
 }
 
+function shortHash(value, seed) {
+    let hash = seed;
+    for (let index = 0; index < value.length; index += 1) {
+        hash ^= value.charCodeAt(index);
+        hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+function participantRunToken(data) {
+    // 전체 실행 ID를 두 개의 짧은 해시로 축약한다. 그룹 시각과 회차 접미사가 모두 반영되어,
+    // 같은 날 반복 실행해도 50자 이름 제한 안에서 이전 비회원 이름과 충돌하지 않는다.
+    return `${shortHash(data.runId, 0x811c9dc5)}${shortHash(data.runId, 0x01000193)}`;
+}
+
 export function distinctGuest(data) {
+    // participantName은 최대 50자다. 실행별 토큰과 VU·iteration을 조합해 반복 회차 간 충돌을 피한다.
     const response = contribute(
-        `부하테스트-${data.runId}-${__VU}-${__ITER}`,
+        `부하-${participantRunToken(data)}-${__VU}-${__ITER}`,
         `${data.runId}-distinct-${__VU}-${__ITER}`,
     );
     check(response, { 'distinct guest created': (result) => result.status === 201 });
 }
 
 export function sameNameGuest(data) {
-    const response = contribute(`중복테스트-${data.runId}`, `${data.runId}-duplicate-${__VU}-${__ITER}`);
+    const response = contribute(`중복-${participantRunToken(data)}`, `${data.runId}-duplicate-${__VU}-${__ITER}`);
     check(response, { 'same name is created or rejected': (result) => result.status === 201 || result.status === 409 });
 }
 

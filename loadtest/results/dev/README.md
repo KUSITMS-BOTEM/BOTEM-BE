@@ -17,17 +17,23 @@
 
 ## 실행 순서
 
-1. 테스트 전 MySQL snapshot을 저장한다.
+1. 동시 보태기 반복 측정은 `run-contribution-concurrency-repeat.sh`로 실행한다. MySQL 비밀번호는 환경변수로만 전달하며 결과 파일에 저장하지 않는다.
    ```bash
-   mkdir -p loadtest/results/dev/observability
-   mysql -h <RDS_ENDPOINT> -u <USER> -p <DB_NAME> \
-     < loadtest/observability/mysql-snapshot.sql \
-     > loadtest/results/dev/observability/<RUN_ID>-mysql-before.txt
+   RUN_GROUP_ID=<UTC_RUN_ID> \
+   BASE_URL=https://api.botem.me \
+   FUNDING_SHARE_KEY=<TEST_SHARE_KEY> \
+   MYSQL_HOST=<RDS_ENDPOINT> \
+   MYSQL_DATABASE=botem \
+   MYSQL_USERNAME=<DB_USER> \
+   MYSQL_PASSWORD=<DB_PASSWORD> \
+   LOADTEST_TARGET=dev \
+   CONFIRM_DEV_WRITE_LOADTEST=true \
+   DEV_RATE_LIMIT_OVERRIDE_APPLIED=true \
+   bash loadtest/dev/run-contribution-concurrency-repeat.sh
    ```
-2. 앱 EC2에서 `capture-prometheus-metrics.sh`를 백그라운드로 실행한다.
-3. k6 프로필을 실행한다. 결과의 `started_at_utc`와 종료 시각을 기록한다.
-4. 같은 시간 범위로 `capture-cloudwatch-metrics.sh`를 실행한다.
-5. MySQL snapshot을 다시 저장하고 before/after 차이를 분석한다.
+2. 공개 조회는 `run-observed-public-read-profile.sh`로 Prometheus 수집·워밍업·k6를 같은 `RUN_ID`로 실행한다.
+3. 같은 시간 범위로 `capture-cloudwatch-metrics.sh`를 실행한다.
+4. 동시 보태기는 before/after MySQL snapshot의 `Threads_running`, row lock wait, deadlock, statement digest 증감을 분석한다.
 
 CloudWatch는 기본 1분 단위 지표이므로, 1분보다 짧은 테스트는 API 지연 추세만 참고하고 DB 지표의 단정 근거로 사용하지 않는다.
 

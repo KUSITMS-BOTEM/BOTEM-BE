@@ -18,9 +18,15 @@ if ! command -v k6 >/dev/null 2>&1; then
   exit 1
 fi
 
-host="${BASE_URL#*://}"
-host="${host%%/*}"
-host="${host%%:*}"
+# BASE_URL은 요청 경로를 덧붙이는 origin 값이다. 쿼리·fragment·경로는 허용하지 않고,
+# 사용자 정보가 있더라도 실제 호스트만 승인 판단과 메타데이터에 사용한다.
+base_url_pattern='^(https?)://([^/@?#]*@)?(localhost|127\.0\.0\.1|api\.botem\.me)(:[0-9]+)?$'
+if ! [[ "$BASE_URL" =~ $base_url_pattern ]]; then
+  echo "허용되지 않은 부하 테스트 대상 URL입니다." >&2
+  exit 1
+fi
+host="${BASH_REMATCH[3]}"
+metadata_base_url="${BASH_REMATCH[1]}://${host}${BASH_REMATCH[4]}"
 
 case "$host" in
   localhost|127.0.0.1)
@@ -56,13 +62,14 @@ metadata="$RESULT_DIR/$RUN_ID-metadata.env"
 {
   echo "run_id=$RUN_ID"
   echo "profile=$PROFILE"
-  echo "base_url=$BASE_URL"
+  echo "base_url=$metadata_base_url"
   echo "started_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "git_sha=$(git -C "$ROOT_DIR" rev-parse HEAD)"
   echo "step_rps=${STEP_RPS:-10,20,30,40,50}"
   echo "load_rps=${LOAD_RPS:-30}"
   echo "stress_rps=${STRESS_RPS:-50,75,100,150,200}"
   echo "baseline_rps=${BASELINE_RPS:-10}"
+  echo "baseline_duration=${BASELINE_DURATION:-5m}"
   echo "spike_rps=${SPIKE_RPS:-100}"
   echo "step_duration=${STEP_DURATION:-1m}"
   echo "load_duration=${LOAD_DURATION:-30m}"

@@ -1,0 +1,117 @@
+{
+    "MetricDataResults": [
+        {
+            "Id": "ec2_cpu",
+            "Label": "EC2 CPUUtilization",
+            "Timestamps": [],
+            "Values": [],
+            "StatusCode": "Complete"
+        },
+        {
+            "Id": "ec2_network_in",
+            "Label": "EC2 NetworkIn",
+            "Timestamps": [],
+            "Values": [],
+            "StatusCode": "Complete"
+        },
+        {
+            "Id": "ec2_network_out",
+            "Label": "EC2 NetworkOut",
+            "Timestamps": [],
+            "Values": [],
+            "StatusCode": "Complete"
+        },
+        {
+            "Id": "rds_cpu",
+            "Label": "RDS CPUUtilization",
+            "Timestamps": [
+                "2026-12-14T00:02:00+09:00",
+                "2026-12-14T00:03:00+09:00"
+            ],
+            "Values": [
+                3.663584471075207,
+                4.8032021347565035
+            ],
+            "StatusCode": "Complete"
+        },
+        {
+            "Id": "rds_memory",
+            "Label": "RDS FreeableMemory",
+            "Timestamps": [
+                "2026-12-14T00:02:00+09:00",
+                "2026-12-14T00:03:00+09:00"
+            ],
+            "Values": [
+                193654784.0,
+                191254528.0
+            ],
+            "StatusCode": "Complete"
+        },
+        {
+            "Id": "rds_connections",
+            "Label": "RDS DatabaseConnections",
+            "Timestamps": [
+                "2026-12-14T00:02:00+09:00",
+                "2026-12-14T00:03:00+09:00"
+            ],
+            "Values": [
+                11.0,
+                11.0
+            ],
+            "StatusCode": "Complete"
+        },
+        {
+            "Id": "rds_read_latency",
+            "Label": "RDS ReadLatency",
+            "Timestamps": [
+                "2026-12-14T00:02:00+09:00",
+                "2026-12-14T00:03:00+09:00"
+            ],
+            "Values": [
+                0.0,
+                0.0
+            ],
+            "StatusCode": "Complete"
+        },
+        {
+            "Id": "rds_write_latency",
+            "Label": "RDS WriteLatency",
+            "Timestamps": [
+                "2026-12-14T00:02:00+09:00",
+                "2026-12-14T00:03:00+09:00"
+            ],
+            "Values": [
+                0.00043795620437956203,
+                0.0008695652173913043
+            ],
+            "StatusCode": "Complete"
+        },
+        {
+            "Id": "rds_read_iops",
+            "Label": "RDS ReadIOPS",
+            "Timestamps": [
+                "2026-12-14T00:02:00+09:00",
+                "2026-12-14T00:03:00+09:00"
+            ],
+            "Values": [
+                0.033332222259258026,
+                0.01666638889351844
+            ],
+            "StatusCode": "Complete"
+        },
+        {
+            "Id": "rds_write_iops",
+            "Label": "RDS WriteIOPS",
+            "Timestamps": [
+                "2026-12-14T00:02:00+09:00",
+                "2026-12-14T00:03:00+09:00"
+            ],
+            "Values": [
+                2.816572780907303,
+                0.6999883335277746
+            ],
+            "StatusCode": "Complete"
+        }
+    ],
+    "Messages": []
+}

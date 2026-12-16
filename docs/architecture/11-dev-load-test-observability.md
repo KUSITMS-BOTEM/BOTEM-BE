@@ -15,7 +15,7 @@
 |---|---|---|
 | 앱 인스턴스 | SSM Agent online | 서버 내부 지표 수집 및 실행 상태 확인 |
 | 외부 Actuator | `/actuator/health` 외부 404 | Actuator를 외부 공개하지 않음 |
-| 내부 Prometheus | `127.0.0.1:8081/actuator/prometheus` | HikariCP·JVM 지표 수집 |
+| 내부 Prometheus | 활성 Blue/Green 컨테이너의 호스트 포트 `/actuator/prometheus` | HikariCP·JVM 지표 수집 |
 | HikariCP | max 10, idle 10, pending 0인 유휴 상태 확인 | 부하 중 active·pending·acquire 지표 비교 |
 | RDS CloudWatch | CPU·메모리·커넥션·I/O 지연 수집 가능 | API 지연과 DB 상태 상관 분석 |
 | RDS Performance Insights | 비활성화 | wait 분석은 MySQL `performance_schema` snapshot으로 보완 |
@@ -55,13 +55,11 @@ CloudWatch 기본 해상도는 1분이다. 따라서 1분 미만의 Spike 결과
 
 1. 팀에 실행 시간과 대상이 dev 환경임을 공유한다.
 2. 테스트용 공개 펀딩 공유 키와 쓰기 전용 펀딩을 준비한다.
-3. MySQL snapshot을 실행 전 저장한다.
-4. 앱 EC2 내부에서 Prometheus snapshot 수집을 시작한다.
-5. k6 프로필을 한 번 실행하고 `RUN_ID`, 시작·종료 시각을 남긴다.
-6. 같은 시각 범위의 CloudWatch 원본을 저장한다.
-7. MySQL snapshot을 실행 후 다시 저장한다.
-8. 같은 프로필을 최소 3회 실행해 중앙값·편차를 기록한다.
-9. 다음 프로필 전에 쓰기 테스트 데이터와 요청 제한 설정을 정리한다.
+3. 동시 보태기처럼 쓰기 부하를 실행할 때는 k6 실행 전 MySQL snapshot을 저장한다. `run-contribution-concurrency-repeat.sh`는 각 회차의 before/after snapshot과 k6 실행을 묶어 처리한다.
+4. 공개 조회는 `run-observed-public-read-profile.sh`를 한 번 실행한다. 이 실행기가 Prometheus 수집 시작, 5 RPS·60초 워밍업, 같은 `RUN_ID`의 k6 본 측정까지 수행하므로 별도 k6 실행 단계를 추가하지 않는다.
+5. 같은 시각 범위의 CloudWatch 원본을 저장한다.
+6. Baseline과 동시 보태기 시나리오는 최소 3회 실행해 중앙값·편차를 기록한다.
+7. 다음 프로필 전에 쓰기 테스트 데이터와 요청 제한 설정을 정리한다.
 
 ## 결과 기록 규칙
 
@@ -75,3 +73,24 @@ CloudWatch 기본 해상도는 1분이다. 따라서 1분 미만의 Spike 결과
 - 단일 실행인지, 반복 실행의 중앙값인지
 
 한 번의 빠른 수치를 구조 개선 효과로 일반화하지 않는다. 예를 들어 p95가 증가했을 때 Hikari pending, RDS CPU, lock wait가 함께 증가했는지를 확인한 뒤에만 DB·커넥션 풀·애플리케이션 중 원인을 판단한다.
+
+### 공개 조회 통합 실행 예시
+
+```bash
+RUN_ID=<UTC_RUN_ID> \
+BASE_URL=https://api.botem.me \
+SHARE_KEYS=<TEST_SHARE_KEY> \
+EC2_INSTANCE_ID=<DEV_APP_EC2_INSTANCE_ID> \
+AWS_PROFILE=<AWS_PROFILE> \
+LOADTEST_TARGET=dev \
+CONFIRM_DEV_LOADTEST=true \
+WARMUP_DURATION_SECONDS=60 \
+PROMETHEUS_DURATION_SECONDS=900 \
+bash loadtest/dev/run-observed-public-read-profile.sh baseline
+```
+
+`load`, `soak`처럼 본 측정이 15분보다 길면 `PROMETHEUS_DURATION_SECONDS`를 워밍업과 본 측정 시간의 합보다 길게 지정한다. `warmup_exit_code`가 0이 아니면 본 측정 수치와 분리해 원인을 확인한다.
+
+### 동시 보태기 반복 실행
+
+동시 보태기는 펀딩 행 잠금과 중복 이름 제약을 함께 검증하므로, 각 반복 전후에 MySQL snapshot을 남긴다. `MYSQL_PASSWORD`는 셸 환경변수로만 주입하고 결과 파일·메타데이터·로그에는 기록하지 않는다. 실행 계정에는 대상 스키마와 `performance_schema` 조회 권한이 필요하다.
