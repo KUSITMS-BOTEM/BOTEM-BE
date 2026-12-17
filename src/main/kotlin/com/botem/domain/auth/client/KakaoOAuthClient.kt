@@ -41,21 +41,40 @@ class KakaoOAuthClient(
             .toUriString()
 
     fun login(code: String, redirectUri: String?): KakaoLoginProfile {
+        val authorizedUser = authorize(code, redirectUri)
+
+        return KakaoLoginProfile(
+            userInfo = authorizedUser.userInfo,
+            friendKakaoIds = requestFriendKakaoIdsOrEmpty(authorizedUser.accessToken),
+        )
+    }
+
+    // 수동 동기화는 빈 친구 목록과 외부 조회 실패를 구분해야 하므로, 실패를 빈 목록으로 바꾸지 않는다.
+    // 인가 코드와 카카오 회원 번호를 함께 반환해 호출자가 현재 보탬 회원과 같은 계정인지 검증할 수 있게 한다.
+    fun getFriendSyncProfile(code: String, redirectUri: String?): KakaoFriendSyncProfile {
+        val authorizedUser = authorize(code, redirectUri)
+
+        return KakaoFriendSyncProfile(
+            kakaoId = authorizedUser.userInfo.id,
+            friendKakaoIds = requestFriendKakaoIdsForSync(authorizedUser.accessToken),
+        )
+    }
+
+    private fun authorize(code: String, redirectUri: String?): KakaoAuthorizedUser {
         val resolvedRedirectUri = resolveRedirectUri(redirectUri)
 
-        val (accessToken, userInfo) = try {
+        return try {
             val accessToken = executeLoginCall { requestAccessToken(code, resolvedRedirectUri) }
+            val userInfo = executeLoginCall {
+                restClient.get()
+                    .uri(USER_INFO_URI)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
+                    .retrieve()
+                    .body<KakaoUserInfoResponse>()
+                    ?: throw BusinessException(AuthErrorCode.KAKAO_LOGIN_FAILED)
+            }
 
-            accessToken to (
-                executeLoginCall {
-                    restClient.get()
-                        .uri(USER_INFO_URI)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
-                        .retrieve()
-                        .body<KakaoUserInfoResponse>()
-                        ?: throw BusinessException(AuthErrorCode.KAKAO_LOGIN_FAILED)
-                }
-                )
+            KakaoAuthorizedUser(accessToken = accessToken, userInfo = userInfo)
         } catch (exception: CallNotPermittedException) {
             log.warn("Kakao login circuit breaker is open")
 
@@ -65,36 +84,50 @@ class KakaoOAuthClient(
 
             throw BusinessException(AuthErrorCode.KAKAO_LOGIN_FAILED)
         }
-
-        return KakaoLoginProfile(userInfo, requestFriendKakaoIds(accessToken))
     }
 
     // 친구 목록은 부가 기능이라 동의 거부·권한 없음·카카오 오류가 나도 로그인은 계속한다.
     // 동의하지 않은 사용자의 오류 코드는 문서에 없어 모든 실패를 '친구 없음'으로 본다
-    private fun requestFriendKakaoIds(accessToken: String): List<Long> {
-        val friendKakaoIds = mutableListOf<Long>()
+    private fun requestFriendKakaoIdsOrEmpty(accessToken: String): List<Long> =
         try {
-            for (page in 0 until MAX_FRIEND_PAGES) {
-                val response = executeFriendsCall {
-                    restClient.get()
-                        .uri(FRIENDS_URI, FRIENDS_PAGE_SIZE, page * FRIENDS_PAGE_SIZE)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
-                        .retrieve()
-                        .body<KakaoFriendsResponse>()
-                } ?: break
-                response.elements.mapTo(friendKakaoIds) { it.id }
-                if (response.afterUrl == null) {
-                    break
-                }
-            }
+            requestFriendKakaoIds(accessToken)
         } catch (exception: CallNotPermittedException) {
             log.warn("Kakao friends request skipped because circuit breaker is open")
 
-            return emptyList()
+            emptyList()
         } catch (exception: RestClientException) {
             log.warn("Kakao friends request failed", exception)
 
-            return emptyList()
+            emptyList()
+        }
+
+    private fun requestFriendKakaoIdsForSync(accessToken: String): List<Long> =
+        try {
+            requestFriendKakaoIds(accessToken)
+        } catch (exception: CallNotPermittedException) {
+            log.warn("Kakao friends sync skipped because circuit breaker is open")
+
+            throw BusinessException(AuthErrorCode.KAKAO_UNAVAILABLE)
+        } catch (exception: RestClientException) {
+            log.warn("Kakao friends sync request failed", exception)
+
+            throw BusinessException(AuthErrorCode.KAKAO_LOGIN_FAILED)
+        }
+
+    private fun requestFriendKakaoIds(accessToken: String): List<Long> {
+        val friendKakaoIds = mutableListOf<Long>()
+        for (page in 0 until MAX_FRIEND_PAGES) {
+            val response = executeFriendsCall {
+                restClient.get()
+                    .uri(FRIENDS_URI, FRIENDS_PAGE_SIZE, page * FRIENDS_PAGE_SIZE)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
+                    .retrieve()
+                    .body<KakaoFriendsResponse>()
+            } ?: break
+            response.elements.mapTo(friendKakaoIds) { it.id }
+            if (response.afterUrl == null) {
+                break
+            }
         }
 
         return friendKakaoIds
@@ -134,6 +167,11 @@ class KakaoOAuthClient(
 
         return redirectUri
     }
+
+    private data class KakaoAuthorizedUser(
+        val accessToken: String,
+        val userInfo: KakaoUserInfoResponse,
+    )
 
     companion object {
         private const val AUTHORIZE_URI = "https://kauth.kakao.com/oauth/authorize"
