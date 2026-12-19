@@ -169,6 +169,100 @@ class FriendServiceTest {
     }
 
     @Test
+    fun `카카오 친구 동기화는 신규 연결과 제외 사유를 집계하고 성공 시각을 저장한다`() {
+        val me = saveUser(kakaoId = 1L)
+        val newFriend = saveUser(kakaoId = 2L)
+        val alreadyFriend = saveUser(kakaoId = 3L)
+        val removedFriend = saveUser(kakaoId = 4L)
+        befriend(me, alreadyFriend)
+        befriend(me, removedFriend)
+        friendService.deleteFriend(me.id, removedFriend.id)
+
+        val result = friendService.syncKakaoFriends(
+            userId = me.id,
+            expectedKakaoId = 1L,
+            friendKakaoIds = listOf(1L, 2L, 3L, 4L, 4L, 5L),
+        )
+
+        assertEquals(5, result.kakaoFriendCount)
+        assertEquals(3, result.activeBotemMemberCount)
+        assertEquals(1, result.alreadyConnectedCount)
+        assertEquals(1, result.excludedByRemovalCount)
+        assertEquals(1, result.newlyConnectedCount)
+        assertEquals(SYNCED_AT, result.syncedAt)
+        assertTrue(friendshipRepository.existsByUserIdAndFriendId(me.id, newFriend.id))
+        assertFalse(friendshipRepository.existsByUserIdAndFriendId(me.id, removedFriend.id))
+        assertEquals(SYNCED_AT, userRepository.findById(me.id).orElseThrow().lastKakaoFriendSyncedAt)
+    }
+
+    @Test
+    fun `다른 카카오 계정으로 동기화하면 친구 관계와 동기화 시각을 변경하지 않는다`() {
+        val me = saveUser(kakaoId = 1L)
+        val friend = saveUser(kakaoId = 2L)
+
+        val exception = assertFailsWith<BusinessException> {
+            friendService.syncKakaoFriends(
+                userId = me.id,
+                expectedKakaoId = 999L,
+                friendKakaoIds = listOf(2L),
+            )
+        }
+
+        assertEquals(FriendErrorCode.KAKAO_ACCOUNT_MISMATCH, exception.errorCode)
+        assertFalse(friendshipRepository.existsByUserIdAndFriendId(me.id, friend.id))
+        assertNull(userRepository.findById(me.id).orElseThrow().lastKakaoFriendSyncedAt)
+    }
+
+    @Test
+    fun `카카오 친구가 없으면 계정을 검증하고 동기화 시각만 저장한다`() {
+        val me = saveUser(kakaoId = 1L)
+
+        val result = friendService.syncKakaoFriends(
+            userId = me.id,
+            expectedKakaoId = 1L,
+            friendKakaoIds = emptyList(),
+        )
+
+        assertEquals(0, result.kakaoFriendCount)
+        assertEquals(0, result.activeBotemMemberCount)
+        assertEquals(SYNCED_AT, result.syncedAt)
+        assertEquals(SYNCED_AT, userRepository.findById(me.id).orElseThrow().lastKakaoFriendSyncedAt)
+    }
+
+    @Test
+    fun `보탬 회원이 아닌 카카오 친구만 있어도 동기화 시각과 전체 친구 수를 저장한다`() {
+        val me = saveUser(kakaoId = 1L)
+
+        val result = friendService.syncKakaoFriends(
+            userId = me.id,
+            expectedKakaoId = 1L,
+            friendKakaoIds = listOf(999L, 999L),
+        )
+
+        assertEquals(1, result.kakaoFriendCount)
+        assertEquals(0, result.activeBotemMemberCount)
+        assertEquals(SYNCED_AT, result.syncedAt)
+        assertEquals(0, friendshipRepository.count())
+        assertEquals(SYNCED_AT, userRepository.findById(me.id).orElseThrow().lastKakaoFriendSyncedAt)
+    }
+
+    @Test
+    fun `카카오 친구가 없어도 다른 카카오 계정이면 동기화 시각을 저장하지 않는다`() {
+        val me = saveUser(kakaoId = 1L)
+
+        val exception = assertFailsWith<BusinessException> {
+            friendService.syncKakaoFriends(
+                userId = me.id,
+                expectedKakaoId = 999L,
+                friendKakaoIds = emptyList(),
+            )
+        }
+
+        assertEquals(FriendErrorCode.KAKAO_ACCOUNT_MISMATCH, exception.errorCode)
+        assertNull(userRepository.findById(me.id).orElseThrow().lastKakaoFriendSyncedAt)
+    }
+
+    @Test
     fun `둘 중 누구라도 직접 삭제한 친구는 카카오 친구여도 다시 맺지 않고 초대 링크로는 다시 맺을 수 있다`() {
         val me = saveUser(kakaoId = 1L)
         val removedByMe = saveUser(kakaoId = 2L)
@@ -332,6 +426,7 @@ class FriendServiceTest {
 
     companion object {
         private val NOW = LocalDateTime.of(2026, 11, 12, 12, 0)
+        private val SYNCED_AT = LocalDateTime.of(2026, 11, 12, 12, 0)
     }
 
     @TestConfiguration

@@ -5,6 +5,7 @@ import com.botem.domain.user.entity.User
 import com.botem.domain.user.repository.UserRepository
 import com.botem.global.config.DomainServiceTestConfig
 import com.botem.global.config.JpaAuditingConfig
+import java.time.LocalDateTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -48,20 +49,51 @@ class FriendServiceConcurrencyTest {
         val start = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(REQUEST_COUNT)
 
-        val results = requests.map { (userId, key) ->
-            executor.submit {
-                start.await()
-                friendService.addFriend(userId, key)
+        try {
+            val results = requests.map { (userId, key) ->
+                executor.submit {
+                    start.await()
+                    friendService.addFriend(userId, key)
+                }
             }
+            start.countDown()
+            results.forEach { it.get(10, TimeUnit.SECONDS) }
+        } finally {
+            executor.shutdownNow()
+            executor.awaitTermination(5, TimeUnit.SECONDS)
         }
-        start.countDown()
-        results.forEach { it.get(10, TimeUnit.SECONDS) }
-        executor.shutdown()
 
         assertEquals(2, friendshipRepository.count())
     }
 
+    @Test
+    fun `같은 카카오 친구 동기화가 동시에 와도 양방향 관계를 한 번만 저장한다`() {
+        val me = userRepository.save(User(kakaoId = 1L, nickname = "지유", profileImageUrl = null))
+        val friend = userRepository.save(User(kakaoId = 2L, nickname = "민지", profileImageUrl = null))
+        val start = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(REQUEST_COUNT)
+
+        try {
+            val results = List(REQUEST_COUNT) {
+                executor.submit {
+                    start.await()
+                    friendService.syncKakaoFriends(me.id, 1L, listOf(2L))
+                }
+            }
+            start.countDown()
+            results.forEach { it.get(10, TimeUnit.SECONDS) }
+        } finally {
+            executor.shutdownNow()
+            executor.awaitTermination(5, TimeUnit.SECONDS)
+        }
+
+        assertEquals(2, friendshipRepository.count())
+        assertEquals(SYNCED_AT, userRepository.findById(me.id).orElseThrow().lastKakaoFriendSyncedAt)
+        assertEquals(1, friendshipRepository.findFriendIds(me.id, listOf(friend.id)).size)
+    }
+
     companion object {
         private const val REQUEST_COUNT = 6
+        private val SYNCED_AT = LocalDateTime.of(2026, 11, 12, 12, 0)
     }
 }

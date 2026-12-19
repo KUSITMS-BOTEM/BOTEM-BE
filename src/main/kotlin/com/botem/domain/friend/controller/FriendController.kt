@@ -2,10 +2,13 @@ package com.botem.domain.friend.controller
 
 import com.botem.domain.friend.controller.docs.FriendControllerDocs
 import com.botem.domain.friend.dto.request.AddFriendRequest
+import com.botem.domain.friend.dto.request.KakaoFriendSyncRequest
 import com.botem.domain.friend.dto.response.FriendListResponse
 import com.botem.domain.friend.dto.response.FriendProfileResponse
 import com.botem.domain.friend.dto.response.FriendWishResponse
+import com.botem.domain.friend.dto.response.KakaoFriendSyncResponse
 import com.botem.domain.friend.service.FriendProfileService
+import com.botem.domain.friend.service.KakaoFriendSyncService
 import com.botem.domain.friend.service.FriendService
 import com.botem.global.response.ApiResponse
 import jakarta.validation.Valid
@@ -23,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController
 class FriendController(
     private val friendService: FriendService,
     private val friendProfileService: FriendProfileService,
+    private val kakaoFriendSyncService: KakaoFriendSyncService,
 ) : FriendControllerDocs {
 
     @PostMapping
@@ -40,6 +44,13 @@ class FriendController(
         @AuthenticationPrincipal userId: Long,
     ): ApiResponse<FriendListResponse> =
         ApiResponse.success(friendService.getFriends(userId))
+
+    @PostMapping("/kakao-sync")
+    override fun syncKakaoFriends(
+        @AuthenticationPrincipal userId: Long,
+        @Valid @RequestBody request: KakaoFriendSyncRequest,
+    ): ApiResponse<KakaoFriendSyncResponse> =
+        ApiResponse.success(kakaoFriendSyncService.sync(userId, request))
 
     @GetMapping("/{friendId}/profile")
     override fun getFriendProfile(
