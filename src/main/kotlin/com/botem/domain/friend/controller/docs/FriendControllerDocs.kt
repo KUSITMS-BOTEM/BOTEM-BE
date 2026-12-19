@@ -110,6 +110,7 @@ interface FriendControllerDocs {
                         ExampleObject(name = "COMMON_001", summary = "code 누락", value = INVALID_INPUT_EXAMPLE),
                         ExampleObject(name = "AUTH_004", summary = "인가 코드 오류", value = KAKAO_LOGIN_FAILED_EXAMPLE),
                         ExampleObject(name = "AUTH_005", summary = "redirect URI 오류", value = INVALID_REDIRECT_URI_EXAMPLE),
+                        ExampleObject(name = "AUTH_008", summary = "카카오 친구 제공 동의 필요", value = KAKAO_FRIENDS_CONSENT_REQUIRED_EXAMPLE),
                     ],
                 ),
             ],
@@ -122,8 +123,15 @@ interface FriendControllerDocs {
         ),
         SwaggerApiResponse(
             responseCode = "503",
-            description = "카카오 회로가 열려 일시적으로 호출할 수 없음",
-            content = [Content(examples = [ExampleObject(name = "AUTH_007", value = KAKAO_UNAVAILABLE_EXAMPLE)])],
+            description = "카카오 로그인 또는 친구 조회 회로가 열려 일시적으로 호출할 수 없음",
+            content = [
+                Content(
+                    examples = [
+                        ExampleObject(name = "AUTH_007", summary = "카카오 로그인 장애", value = KAKAO_UNAVAILABLE_EXAMPLE),
+                        ExampleObject(name = "AUTH_009", summary = "카카오 친구 목록 조회 장애", value = KAKAO_FRIENDS_UNAVAILABLE_EXAMPLE),
+                    ],
+                ),
+            ],
         ),
     )
     fun syncKakaoFriends(
@@ -391,6 +399,22 @@ interface FriendControllerDocs {
               "success": false,
               "data": null,
               "error": { "code": "AUTH_007", "message": "카카오 로그인 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.", "detail": null }
+            }
+        """
+
+        private const val KAKAO_FRIENDS_CONSENT_REQUIRED_EXAMPLE = """
+            {
+              "success": false,
+              "data": null,
+              "error": { "code": "AUTH_008", "message": "카카오 친구 목록 제공 동의가 필요합니다.", "detail": null }
+            }
+        """
+
+        private const val KAKAO_FRIENDS_UNAVAILABLE_EXAMPLE = """
+            {
+              "success": false,
+              "data": null,
+              "error": { "code": "AUTH_009", "message": "카카오 친구 목록을 일시적으로 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.", "detail": null }
             }
         """
 

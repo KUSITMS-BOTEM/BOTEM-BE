@@ -8,11 +8,13 @@ import com.botem.global.exception.AuthErrorCode
 import com.botem.global.exception.BusinessException
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.util.LinkedMultiValueMap
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
+import org.springframework.web.client.RestClientResponseException
 import org.springframework.web.client.body
 import org.springframework.web.util.UriComponentsBuilder
 
@@ -107,11 +109,18 @@ class KakaoOAuthClient(
         } catch (exception: CallNotPermittedException) {
             log.warn("Kakao friends sync skipped because circuit breaker is open")
 
-            throw BusinessException(AuthErrorCode.KAKAO_UNAVAILABLE)
-        } catch (exception: RestClientException) {
-            log.warn("Kakao friends sync request failed", exception)
+            throw BusinessException(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE)
+        } catch (exception: RestClientResponseException) {
+            if (exception.statusCode == HttpStatus.FORBIDDEN) {
+                throw BusinessException(AuthErrorCode.KAKAO_FRIENDS_CONSENT_REQUIRED)
+            }
+            log.warn("Kakao friends sync request failed: status={}", exception.statusCode)
 
-            throw BusinessException(AuthErrorCode.KAKAO_LOGIN_FAILED)
+            throw BusinessException(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE)
+        } catch (exception: RestClientException) {
+            log.warn("Kakao friends sync request failed: type={}", exception.javaClass.simpleName)
+
+            throw BusinessException(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE)
         }
 
     private fun requestFriendKakaoIds(accessToken: String): List<Long> {
