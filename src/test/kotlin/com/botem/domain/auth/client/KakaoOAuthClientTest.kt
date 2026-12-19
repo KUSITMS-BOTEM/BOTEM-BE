@@ -166,6 +166,20 @@ class KakaoOAuthClientTest {
     }
 
     @Test
+    fun `수동 동기화는 카카오 친구 조회의 서버 오류를 일시 장애로 구분한다`() {
+        kakaoServer.expect(requestTo(TOKEN_URI))
+            .andRespond(withSuccess("""{ "access_token": "kakao-token" }""", MediaType.APPLICATION_JSON))
+        kakaoServer.expect(requestTo(USER_INFO_URI))
+            .andRespond(withSuccess("""{ "id": 12345, "kakao_account": {} }""", MediaType.APPLICATION_JSON))
+        kakaoServer.expect(requestTo(friendsUri(offset = 0))).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR))
+
+        val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("auth-code", null) }
+
+        kakaoServer.verify()
+        assertEquals(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE, exception.errorCode)
+    }
+
+    @Test
     fun `친구 조회 회로가 열려도 필수 로그인은 친구 없이 계속한다`() {
         circuitBreakerRegistry.circuitBreaker("kakaoFriends").transitionToOpenState()
         kakaoServer.expect(requestTo(TOKEN_URI))

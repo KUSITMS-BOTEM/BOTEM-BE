@@ -64,6 +64,18 @@ class KakaoFriendSyncServiceTest {
         assertEquals(1.0, meterRegistry.counter("kakao.friend.sync", "result", "failure").count())
     }
 
+    @Test
+    fun `예상하지 못한 동기화 오류도 실패 지표를 남기고 전달한다`() {
+        given(kakaoOAuthClient.getFriendSyncProfile("failed-code", null))
+            .willThrow(IllegalStateException("kakao response parsing failed"))
+
+        assertFailsWith<IllegalStateException> {
+            service.sync(USER_ID, KakaoFriendSyncRequest(code = "failed-code"))
+        }
+
+        assertEquals(1.0, meterRegistry.counter("kakao.friend.sync", "result", "failure").count())
+    }
+
     companion object {
         private const val USER_ID = 1L
         private const val KAKAO_ID = 100L
