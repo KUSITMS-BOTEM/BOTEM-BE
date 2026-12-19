@@ -5,8 +5,6 @@ import com.botem.domain.friend.dto.request.KakaoFriendSyncRequest
 import com.botem.domain.friend.dto.response.KakaoFriendSyncResponse
 import com.botem.global.exception.BusinessException
 import io.micrometer.core.instrument.MeterRegistry
-import java.time.Clock
-import java.time.LocalDateTime
 import org.slf4j.LoggerFactory
 import org.slf4j.MDC
 import org.springframework.stereotype.Service
@@ -16,7 +14,6 @@ class KakaoFriendSyncService(
     private val kakaoOAuthClient: KakaoOAuthClient,
     private val friendService: FriendService,
     private val meterRegistry: MeterRegistry,
-    private val clock: Clock,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -25,12 +22,10 @@ class KakaoFriendSyncService(
     fun sync(userId: Long, request: KakaoFriendSyncRequest): KakaoFriendSyncResponse =
         try {
             val kakaoProfile = kakaoOAuthClient.getFriendSyncProfile(request.code, request.redirectUri)
-            val syncedAt = LocalDateTime.now(clock)
             val result = friendService.syncKakaoFriends(
                 userId = userId,
                 expectedKakaoId = kakaoProfile.kakaoId,
                 friendKakaoIds = kakaoProfile.friendKakaoIds,
-                syncedAt = syncedAt,
             )
             meterRegistry.counter(METRIC_NAME, "result", "success").increment()
             log.info(
@@ -44,7 +39,7 @@ class KakaoFriendSyncService(
                 result.newlyConnectedCount,
             )
 
-            KakaoFriendSyncResponse.from(result, syncedAt)
+            KakaoFriendSyncResponse.from(result, requireNotNull(result.syncedAt))
         } catch (exception: BusinessException) {
             meterRegistry.counter(METRIC_NAME, "result", "failure").increment()
             log.warn(

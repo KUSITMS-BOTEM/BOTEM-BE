@@ -7,10 +7,7 @@ import com.botem.domain.friend.dto.response.KakaoFriendConnectionResult
 import com.botem.domain.friend.exception.FriendErrorCode
 import com.botem.global.exception.BusinessException
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
-import java.time.Clock
-import java.time.Instant
 import java.time.LocalDateTime
-import java.time.ZoneOffset
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import org.junit.jupiter.api.Test
@@ -23,16 +20,16 @@ class KakaoFriendSyncServiceTest {
     private val kakaoOAuthClient = mock(KakaoOAuthClient::class.java)
     private val friendService = mock(FriendService::class.java)
     private val meterRegistry = SimpleMeterRegistry()
-    private val clock = Clock.fixed(Instant.parse("2026-12-17T05:00:00Z"), ZoneOffset.UTC)
-    private val service = KakaoFriendSyncService(kakaoOAuthClient, friendService, meterRegistry, clock)
+    private val service = KakaoFriendSyncService(kakaoOAuthClient, friendService, meterRegistry)
 
     @Test
     fun `카카오 계정이 일치하면 연결 집계와 동기화 시각을 반환한다`() {
         given(kakaoOAuthClient.getFriendSyncProfile("code", null))
             .willReturn(KakaoFriendSyncProfile(kakaoId = KAKAO_ID, friendKakaoIds = listOf(2L, 3L)))
-        given(friendService.syncKakaoFriends(USER_ID, KAKAO_ID, listOf(2L, 3L), SYNCED_AT))
+        given(friendService.syncKakaoFriends(USER_ID, KAKAO_ID, listOf(2L, 3L)))
             .willReturn(
                 KakaoFriendConnectionResult(
+                    syncedAt = SYNCED_AT,
                     kakaoFriendCount = 2,
                     activeBotemMemberCount = 2,
                     alreadyConnectedCount = 1,
@@ -46,14 +43,14 @@ class KakaoFriendSyncServiceTest {
         assertEquals(SYNCED_AT, response.syncedAt)
         assertEquals(1, response.newlyConnectedCount)
         assertEquals(1.0, meterRegistry.counter("kakao.friend.sync", "result", "success").count())
-        verify(friendService).syncKakaoFriends(USER_ID, KAKAO_ID, listOf(2L, 3L), SYNCED_AT)
+        verify(friendService).syncKakaoFriends(USER_ID, KAKAO_ID, listOf(2L, 3L))
     }
 
     @Test
     fun `카카오 계정 불일치가 발생하면 실패 지표를 남기고 예외를 전달한다`() {
         given(kakaoOAuthClient.getFriendSyncProfile("other-account-code", null))
             .willReturn(KakaoFriendSyncProfile(kakaoId = OTHER_KAKAO_ID, friendKakaoIds = emptyList()))
-        given(friendService.syncKakaoFriends(USER_ID, OTHER_KAKAO_ID, emptyList(), SYNCED_AT))
+        given(friendService.syncKakaoFriends(USER_ID, OTHER_KAKAO_ID, emptyList()))
             .willThrow(BusinessException(FriendErrorCode.KAKAO_ACCOUNT_MISMATCH))
 
         val exception = assertFailsWith<BusinessException> {

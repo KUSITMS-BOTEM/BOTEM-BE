@@ -182,7 +182,6 @@ class FriendServiceTest {
             userId = me.id,
             expectedKakaoId = 1L,
             friendKakaoIds = listOf(1L, 2L, 3L, 4L, 4L, 5L),
-            syncedAt = SYNCED_AT,
         )
 
         assertEquals(5, result.kakaoFriendCount)
@@ -190,6 +189,7 @@ class FriendServiceTest {
         assertEquals(1, result.alreadyConnectedCount)
         assertEquals(1, result.excludedByRemovalCount)
         assertEquals(1, result.newlyConnectedCount)
+        assertEquals(SYNCED_AT, result.syncedAt)
         assertTrue(friendshipRepository.existsByUserIdAndFriendId(me.id, newFriend.id))
         assertFalse(friendshipRepository.existsByUserIdAndFriendId(me.id, removedFriend.id))
         assertEquals(SYNCED_AT, userRepository.findById(me.id).orElseThrow().lastKakaoFriendSyncedAt)
@@ -205,7 +205,6 @@ class FriendServiceTest {
                 userId = me.id,
                 expectedKakaoId = 999L,
                 friendKakaoIds = listOf(2L),
-                syncedAt = SYNCED_AT,
             )
         }
 
@@ -222,11 +221,11 @@ class FriendServiceTest {
             userId = me.id,
             expectedKakaoId = 1L,
             friendKakaoIds = emptyList(),
-            syncedAt = SYNCED_AT,
         )
 
         assertEquals(0, result.kakaoFriendCount)
         assertEquals(0, result.activeBotemMemberCount)
+        assertEquals(SYNCED_AT, result.syncedAt)
         assertEquals(SYNCED_AT, userRepository.findById(me.id).orElseThrow().lastKakaoFriendSyncedAt)
     }
 
@@ -238,11 +237,11 @@ class FriendServiceTest {
             userId = me.id,
             expectedKakaoId = 1L,
             friendKakaoIds = listOf(999L, 999L),
-            syncedAt = SYNCED_AT,
         )
 
         assertEquals(1, result.kakaoFriendCount)
         assertEquals(0, result.activeBotemMemberCount)
+        assertEquals(SYNCED_AT, result.syncedAt)
         assertEquals(0, friendshipRepository.count())
         assertEquals(SYNCED_AT, userRepository.findById(me.id).orElseThrow().lastKakaoFriendSyncedAt)
     }
@@ -256,7 +255,6 @@ class FriendServiceTest {
                 userId = me.id,
                 expectedKakaoId = 999L,
                 friendKakaoIds = emptyList(),
-                syncedAt = SYNCED_AT,
             )
         }
 
@@ -428,7 +426,7 @@ class FriendServiceTest {
 
     companion object {
         private val NOW = LocalDateTime.of(2026, 11, 12, 12, 0)
-        private val SYNCED_AT = LocalDateTime.of(2026, 11, 12, 12, 30)
+        private val SYNCED_AT = LocalDateTime.of(2026, 11, 12, 12, 0)
     }
 
     @TestConfiguration

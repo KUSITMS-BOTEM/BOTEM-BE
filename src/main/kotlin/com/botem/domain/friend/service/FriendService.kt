@@ -67,7 +67,7 @@ class FriendService(
     // 후보 회원을 id 순서로 잠가, 같은 친구 쌍을 동시에 동기화하거나 초대 링크로 추가해도 관계를 한 번만 만든다.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     fun connectKakaoFriends(userId: Long, friendKakaoIds: Collection<Long>): KakaoFriendConnectionResult {
-        return connectKakaoFriends(userId, friendKakaoIds, expectedKakaoId = null, syncedAt = null)
+        return connectKakaoFriends(userId, friendKakaoIds, expectedKakaoId = null)
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -75,36 +75,36 @@ class FriendService(
         userId: Long,
         expectedKakaoId: Long,
         friendKakaoIds: Collection<Long>,
-        syncedAt: LocalDateTime,
     ): KakaoFriendConnectionResult =
-        connectKakaoFriends(userId, friendKakaoIds, expectedKakaoId, syncedAt)
+        connectKakaoFriends(userId, friendKakaoIds, expectedKakaoId)
 
     private fun connectKakaoFriends(
         userId: Long,
         friendKakaoIds: Collection<Long>,
         expectedKakaoId: Long?,
-        syncedAt: LocalDateTime?,
     ): KakaoFriendConnectionResult {
         val distinctKakaoFriendIds = friendKakaoIds.toSet()
         if (distinctKakaoFriendIds.isEmpty()) {
-            markKakaoFriendSynced(userId, expectedKakaoId, syncedAt)
+            val syncedAt = markKakaoFriendSynced(userId, expectedKakaoId)
 
-            return KakaoFriendConnectionResult.empty()
+            return KakaoFriendConnectionResult.empty(syncedAt)
         }
 
         val initialCandidateIds = userRepository.findAllByKakaoIdInAndStatus(distinctKakaoFriendIds, UserStatus.ACTIVE)
             .map { it.id }
             .filter { it != userId }
         if (initialCandidateIds.isEmpty()) {
-            markKakaoFriendSynced(userId, expectedKakaoId, syncedAt)
+            val syncedAt = markKakaoFriendSynced(userId, expectedKakaoId)
 
-            return KakaoFriendConnectionResult(kakaoFriendCount = distinctKakaoFriendIds.size)
+            return KakaoFriendConnectionResult(syncedAt = syncedAt, kakaoFriendCount = distinctKakaoFriendIds.size)
         }
 
         // 초대 링크 추가·상대방 동기화와도 잠금 순서를 같게 유지해 교착을 피한다.
         (initialCandidateIds + userId).distinct().sorted().forEach { candidateId -> userService.lockUser(candidateId) }
         val user = userService.lockActiveUser(userId)
         validateKakaoAccount(user.kakaoId, expectedKakaoId)
+        // 같은 사용자의 동기화 요청을 직렬화한 뒤 시각을 확정해 마지막 동기화 시각이 역행하지 않게 한다.
+        val syncedAt = expectedKakaoId?.let { LocalDateTime.now(clock) }
 
         // 잠금 대기 중 탈퇴한 회원은 제외하기 위해 잠금 뒤 활성 상태를 다시 확인한다.
         val candidateIds = userRepository.findAllByIdInAndStatus(initialCandidateIds, UserStatus.ACTIVE)
@@ -120,6 +120,7 @@ class FriendService(
         syncedAt?.let(user::markKakaoFriendSyncedAt)
 
         return KakaoFriendConnectionResult(
+            syncedAt = syncedAt,
             kakaoFriendCount = distinctKakaoFriendIds.size,
             activeBotemMemberCount = candidateIds.size,
             alreadyConnectedCount = existingFriendIds.size,
@@ -128,14 +129,17 @@ class FriendService(
         )
     }
 
-    private fun markKakaoFriendSynced(userId: Long, expectedKakaoId: Long?, syncedAt: LocalDateTime?) {
-        if (expectedKakaoId == null || syncedAt == null) {
-            return
+    private fun markKakaoFriendSynced(userId: Long, expectedKakaoId: Long?): LocalDateTime? {
+        if (expectedKakaoId == null) {
+            return null
         }
 
         val user = userService.lockActiveUser(userId)
         validateKakaoAccount(user.kakaoId, expectedKakaoId)
+        val syncedAt = LocalDateTime.now(clock)
         user.markKakaoFriendSyncedAt(syncedAt)
+
+        return syncedAt
     }
 
     private fun validateKakaoAccount(kakaoId: Long, expectedKakaoId: Long?) {

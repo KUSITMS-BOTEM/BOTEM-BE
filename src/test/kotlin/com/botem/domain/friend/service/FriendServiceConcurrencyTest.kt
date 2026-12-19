@@ -49,15 +49,19 @@ class FriendServiceConcurrencyTest {
         val start = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(REQUEST_COUNT)
 
-        val results = requests.map { (userId, key) ->
-            executor.submit {
-                start.await()
-                friendService.addFriend(userId, key)
+        try {
+            val results = requests.map { (userId, key) ->
+                executor.submit {
+                    start.await()
+                    friendService.addFriend(userId, key)
+                }
             }
+            start.countDown()
+            results.forEach { it.get(10, TimeUnit.SECONDS) }
+        } finally {
+            executor.shutdownNow()
+            executor.awaitTermination(5, TimeUnit.SECONDS)
         }
-        start.countDown()
-        results.forEach { it.get(10, TimeUnit.SECONDS) }
-        executor.shutdown()
 
         assertEquals(2, friendshipRepository.count())
     }
@@ -69,15 +73,19 @@ class FriendServiceConcurrencyTest {
         val start = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(REQUEST_COUNT)
 
-        val results = List(REQUEST_COUNT) {
-            executor.submit {
-                start.await()
-                friendService.syncKakaoFriends(me.id, 1L, listOf(2L), SYNCED_AT)
+        try {
+            val results = List(REQUEST_COUNT) {
+                executor.submit {
+                    start.await()
+                    friendService.syncKakaoFriends(me.id, 1L, listOf(2L))
+                }
             }
+            start.countDown()
+            results.forEach { it.get(10, TimeUnit.SECONDS) }
+        } finally {
+            executor.shutdownNow()
+            executor.awaitTermination(5, TimeUnit.SECONDS)
         }
-        start.countDown()
-        results.forEach { it.get(10, TimeUnit.SECONDS) }
-        executor.shutdown()
 
         assertEquals(2, friendshipRepository.count())
         assertEquals(SYNCED_AT, userRepository.findById(me.id).orElseThrow().lastKakaoFriendSyncedAt)
@@ -86,6 +94,6 @@ class FriendServiceConcurrencyTest {
 
     companion object {
         private const val REQUEST_COUNT = 6
-        private val SYNCED_AT = LocalDateTime.of(2026, 12, 17, 14, 0)
+        private val SYNCED_AT = LocalDateTime.of(2026, 11, 12, 12, 0)
     }
 }
