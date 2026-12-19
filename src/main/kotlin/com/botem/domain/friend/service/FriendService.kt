@@ -67,8 +67,28 @@ class FriendService(
     // 후보 회원을 id 순서로 잠가, 같은 친구 쌍을 동시에 동기화하거나 초대 링크로 추가해도 관계를 한 번만 만든다.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     fun connectKakaoFriends(userId: Long, friendKakaoIds: Collection<Long>): KakaoFriendConnectionResult {
+        return connectKakaoFriends(userId, friendKakaoIds, expectedKakaoId = null, syncedAt = null)
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    fun syncKakaoFriends(
+        userId: Long,
+        expectedKakaoId: Long,
+        friendKakaoIds: Collection<Long>,
+        syncedAt: LocalDateTime,
+    ): KakaoFriendConnectionResult =
+        connectKakaoFriends(userId, friendKakaoIds, expectedKakaoId, syncedAt)
+
+    private fun connectKakaoFriends(
+        userId: Long,
+        friendKakaoIds: Collection<Long>,
+        expectedKakaoId: Long?,
+        syncedAt: LocalDateTime?,
+    ): KakaoFriendConnectionResult {
         val distinctKakaoFriendIds = friendKakaoIds.toSet()
         if (distinctKakaoFriendIds.isEmpty()) {
+            markKakaoFriendSynced(userId, expectedKakaoId, syncedAt)
+
             return KakaoFriendConnectionResult.empty()
         }
 
@@ -76,12 +96,15 @@ class FriendService(
             .map { it.id }
             .filter { it != userId }
         if (initialCandidateIds.isEmpty()) {
+            markKakaoFriendSynced(userId, expectedKakaoId, syncedAt)
+
             return KakaoFriendConnectionResult(kakaoFriendCount = distinctKakaoFriendIds.size)
         }
 
         // 초대 링크 추가·상대방 동기화와도 잠금 순서를 같게 유지해 교착을 피한다.
         (initialCandidateIds + userId).distinct().sorted().forEach { candidateId -> userService.lockUser(candidateId) }
-        userService.lockActiveUser(userId)
+        val user = userService.lockActiveUser(userId)
+        validateKakaoAccount(user.kakaoId, expectedKakaoId)
 
         // 잠금 대기 중 탈퇴한 회원은 제외하기 위해 잠금 뒤 활성 상태를 다시 확인한다.
         val candidateIds = userRepository.findAllByIdInAndStatus(initialCandidateIds, UserStatus.ACTIVE)
@@ -94,6 +117,7 @@ class FriendService(
         friendshipRepository.saveAll(
             newFriendIds.flatMap { friendId -> listOf(Friendship(userId, friendId), Friendship(friendId, userId)) },
         )
+        syncedAt?.let(user::markKakaoFriendSyncedAt)
 
         return KakaoFriendConnectionResult(
             kakaoFriendCount = distinctKakaoFriendIds.size,
@@ -102,6 +126,22 @@ class FriendService(
             excludedByRemovalCount = excludedByRemovalIds.size,
             newlyConnectedCount = newFriendIds.size,
         )
+    }
+
+    private fun markKakaoFriendSynced(userId: Long, expectedKakaoId: Long?, syncedAt: LocalDateTime?) {
+        if (expectedKakaoId == null || syncedAt == null) {
+            return
+        }
+
+        val user = userService.lockActiveUser(userId)
+        validateKakaoAccount(user.kakaoId, expectedKakaoId)
+        user.markKakaoFriendSyncedAt(syncedAt)
+    }
+
+    private fun validateKakaoAccount(kakaoId: Long, expectedKakaoId: Long?) {
+        if (expectedKakaoId != null && kakaoId != expectedKakaoId) {
+            throw BusinessException(FriendErrorCode.KAKAO_ACCOUNT_MISMATCH)
+        }
     }
 
     // ponytail: 페이징 없이 전체 조회. 친구 수가 수백 명 단위로 늘면 전체 목록에 페이징 추가
