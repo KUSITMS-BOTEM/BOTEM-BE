@@ -5,6 +5,7 @@ import com.botem.domain.user.entity.User
 import com.botem.domain.user.repository.UserRepository
 import com.botem.global.config.DomainServiceTestConfig
 import com.botem.global.config.JpaAuditingConfig
+import jakarta.persistence.EntityManagerFactory
 import java.time.LocalDateTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -32,6 +33,9 @@ class FriendServiceConcurrencyTest {
 
     @Autowired
     private lateinit var userRepository: UserRepository
+
+    @Autowired
+    private lateinit var entityManagerFactory: EntityManagerFactory
 
     @AfterEach
     fun tearDown() {
@@ -90,6 +94,31 @@ class FriendServiceConcurrencyTest {
         assertEquals(2, friendshipRepository.count())
         assertEquals(SYNCED_AT, userRepository.findById(me.id).orElseThrow().lastKakaoFriendSyncedAt)
         assertEquals(1, friendshipRepository.findFriendIds(me.id, listOf(friend.id)).size)
+    }
+
+    @Test
+    fun `로그인 이메일 갱신이 동기화한 마지막 시각을 덮어쓰지 않는다`() {
+        val me = userRepository.save(User(kakaoId = 1L, nickname = "지유", profileImageUrl = null, email = "old@kakao.com"))
+        val loginEntityManager = entityManagerFactory.createEntityManager()
+
+        try {
+            loginEntityManager.transaction.begin()
+            val staleLoginUser = loginEntityManager.find(User::class.java, me.id)
+            staleLoginUser.updateEmail("new@kakao.com")
+
+            friendService.syncKakaoFriends(me.id, 1L, emptyList())
+
+            loginEntityManager.transaction.commit()
+        } finally {
+            if (loginEntityManager.transaction.isActive) {
+                loginEntityManager.transaction.rollback()
+            }
+            loginEntityManager.close()
+        }
+
+        val savedUser = userRepository.findById(me.id).orElseThrow()
+        assertEquals("new@kakao.com", savedUser.email)
+        assertEquals(SYNCED_AT, savedUser.lastKakaoFriendSyncedAt)
     }
 
     companion object {

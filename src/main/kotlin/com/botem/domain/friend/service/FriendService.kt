@@ -99,8 +99,22 @@ class FriendService(
             return KakaoFriendConnectionResult(syncedAt = syncedAt, kakaoFriendCount = distinctKakaoFriendIds.size)
         }
 
+        // 로그인 자동 연결은 실제로 새 관계가 생길 수 있는 후보만 잠근다.
+        // 이미 연결됐거나 삭제 이력이 있는 후보까지 잠그면 부가 기능이 로그인 응답을 불필요하게 지연시킬 수 있다.
+        val initiallyConnectedIds = friendshipRepository.findFriendIds(userId, initialCandidateIds).toSet()
+        val initiallyRemovedIds = friendRemovalRepository.findRemovedCounterpartIds(userId, initialCandidateIds).toSet()
+        val initialNewFriendIds = initialCandidateIds - initiallyConnectedIds - initiallyRemovedIds
+        if (expectedKakaoId == null && initialNewFriendIds.isEmpty()) {
+            return KakaoFriendConnectionResult(
+                kakaoFriendCount = distinctKakaoFriendIds.size,
+                activeBotemMemberCount = initialCandidateIds.size,
+                alreadyConnectedCount = initiallyConnectedIds.size,
+                excludedByRemovalCount = (initiallyRemovedIds - initiallyConnectedIds).size,
+            )
+        }
+
         // 초대 링크 추가·상대방 동기화와도 잠금 순서를 같게 유지해 교착을 피한다.
-        (initialCandidateIds + userId).distinct().sorted().forEach { candidateId -> userService.lockUser(candidateId) }
+        (initialNewFriendIds + userId).distinct().sorted().forEach { candidateId -> userService.lockUser(candidateId) }
         val user = userService.lockActiveUser(userId)
         validateKakaoAccount(user.kakaoId, expectedKakaoId)
         // 같은 사용자의 동기화 요청을 직렬화한 뒤 시각을 확정해 마지막 동기화 시각이 역행하지 않게 한다.

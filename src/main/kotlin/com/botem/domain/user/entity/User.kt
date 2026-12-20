@@ -14,9 +14,11 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.MonthDay
 import java.util.UUID
+import org.hibernate.annotations.DynamicUpdate
 
 @Entity
 @Table(name = "users")
+@DynamicUpdate
 class User(
     kakaoId: Long,
 
