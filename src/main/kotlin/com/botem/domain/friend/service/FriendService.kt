@@ -138,7 +138,7 @@ class FriendService(
         return KakaoFriendConnectionResult(
             syncedAt = syncedAt,
             kakaoFriendCount = distinctKakaoFriendIds.size,
-            activeBotemMemberCount = candidateIds.size,
+            activeBotemMemberCount = existingFriendIds.size + excludedByRemovalIds.size + newFriendIds.size,
             alreadyConnectedCount = existingFriendIds.size,
             excludedByRemovalCount = excludedByRemovalIds.size,
             newlyConnectedCount = newFriendIds.size,
@@ -204,6 +204,11 @@ class FriendService(
 
     @Transactional
     fun deleteFriend(userId: Long, friendId: Long) {
+        // 관계가 없는 임의 회원 행을 잠가 프로필 수정·탈퇴를 지연시키지 않는다.
+        if (!friendshipRepository.existsByUserIdAndFriendId(userId, friendId)) {
+            throw BusinessException(FriendErrorCode.FRIEND_NOT_FOUND)
+        }
+
         // 카카오 동기화의 신규 관계 생성과 같은 순서로 회원 행을 잠가 삭제 이력이 저장되기 전에 관계가 되살아나는 경합을 막는다.
         listOf(userId, friendId).distinct().sorted().forEach { targetUserId -> userService.lockUser(targetUserId) }
 

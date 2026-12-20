@@ -2,6 +2,7 @@ package com.botem.domain.friend.service
 
 import com.botem.domain.friend.repository.FriendRemovalRepository
 import com.botem.domain.friend.repository.FriendshipRepository
+import com.botem.domain.friend.exception.FriendErrorCode
 import com.botem.domain.funding.repository.FundingRepository
 import com.botem.domain.user.entity.User
 import com.botem.domain.user.entity.UserStatus
@@ -9,6 +10,7 @@ import com.botem.domain.user.repository.UserRepository
 import com.botem.domain.user.service.UserService
 import java.time.Clock
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import org.junit.jupiter.api.Test
 import org.mockito.BDDMockito.given
 import org.mockito.Mockito.mock
@@ -63,7 +65,20 @@ class FriendServiceLoginSyncTest {
         val result = friendService.syncKakaoFriends(USER_ID, USER_KAKAO_ID, listOf(FRIEND_KAKAO_ID))
 
         assertEquals(0, result.newlyConnectedCount)
+        assertEquals(0, result.activeBotemMemberCount)
         verify(friendshipRepository).saveAll(emptyList())
+    }
+
+    @Test
+    fun `친구 관계가 없는 회원 삭제 요청은 대상 회원 행을 잠그지 않는다`() {
+        given(friendshipRepository.existsByUserIdAndFriendId(USER_ID, FRIEND_ID)).willReturn(false)
+
+        val exception = assertFailsWith<com.botem.global.exception.BusinessException> {
+            friendService.deleteFriend(USER_ID, FRIEND_ID)
+        }
+
+        assertEquals(FriendErrorCode.FRIEND_NOT_FOUND, exception.errorCode)
+        verifyNoInteractions(userService)
     }
 
     private fun User.withId(id: Long): User =
