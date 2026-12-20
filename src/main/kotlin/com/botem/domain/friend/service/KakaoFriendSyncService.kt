@@ -29,9 +29,8 @@ class KakaoFriendSyncService(
             )
             meterRegistry.counter(METRIC_NAME, "result", "success").increment()
             log.info(
-                "Kakao friend sync completed: requestId={}, userId={}, kakaoFriendCount={}, activeBotemMemberCount={}, alreadyConnectedCount={}, excludedByRemovalCount={}, newlyConnectedCount={}",
+                "Kakao friend sync completed: requestId={}, kakaoFriendCount={}, activeBotemMemberCount={}, alreadyConnectedCount={}, excludedByRemovalCount={}, newlyConnectedCount={}",
                 requestId(),
-                userId,
                 result.kakaoFriendCount,
                 result.activeBotemMemberCount,
                 result.alreadyConnectedCount,
@@ -43,18 +42,16 @@ class KakaoFriendSyncService(
         } catch (exception: BusinessException) {
             meterRegistry.counter(METRIC_NAME, "result", "failure").increment()
             log.warn(
-                "Kakao friend sync failed: requestId={}, userId={}, failureCode={}",
+                "Kakao friend sync failed: requestId={}, failureCode={}",
                 requestId(),
-                userId,
                 exception.errorCode.code,
             )
             throw exception
         } catch (exception: RuntimeException) {
             meterRegistry.counter(METRIC_NAME, "result", "failure").increment()
             log.error(
-                "Kakao friend sync failed unexpectedly: requestId={}, userId={}, failureType={}",
+                "Kakao friend sync failed unexpectedly: requestId={}, failureType={}",
                 requestId(),
-                userId,
                 exception.javaClass.simpleName,
             )
             throw exception

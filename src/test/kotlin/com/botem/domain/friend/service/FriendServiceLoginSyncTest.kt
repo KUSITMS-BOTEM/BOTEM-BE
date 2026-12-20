@@ -12,6 +12,7 @@ import kotlin.test.assertEquals
 import org.junit.jupiter.api.Test
 import org.mockito.BDDMockito.given
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 
 class FriendServiceLoginSyncTest {
@@ -45,6 +46,26 @@ class FriendServiceLoginSyncTest {
         verifyNoInteractions(userService)
     }
 
+    @Test
+    fun `수동 동기화는 잠그지 않은 기존 친구가 재조회에서 사라져도 관계를 다시 저장하지 않는다`() {
+        val me = User(kakaoId = USER_KAKAO_ID, nickname = "지유", profileImageUrl = null).withId(USER_ID)
+        val alreadyConnectedFriend = User(kakaoId = FRIEND_KAKAO_ID, nickname = "민지", profileImageUrl = null).withId(FRIEND_ID)
+        given(userRepository.findAllByKakaoIdInAndStatus(setOf(FRIEND_KAKAO_ID), UserStatus.ACTIVE))
+            .willReturn(listOf(alreadyConnectedFriend))
+        given(friendshipRepository.findFriendIds(USER_ID, listOf(FRIEND_ID)))
+            .willReturn(listOf(FRIEND_ID), emptyList())
+        given(friendRemovalRepository.findRemovedCounterpartIds(USER_ID, listOf(FRIEND_ID)))
+            .willReturn(emptyList(), emptyList())
+        given(userService.lockActiveUser(USER_ID)).willReturn(me)
+        given(userRepository.findAllByIdInAndStatus(listOf(FRIEND_ID), UserStatus.ACTIVE))
+            .willReturn(listOf(alreadyConnectedFriend))
+
+        val result = friendService.syncKakaoFriends(USER_ID, USER_KAKAO_ID, listOf(FRIEND_KAKAO_ID))
+
+        assertEquals(0, result.newlyConnectedCount)
+        verify(friendshipRepository).saveAll(emptyList())
+    }
+
     private fun User.withId(id: Long): User =
         apply {
             User::class.java.getDeclaredField("id").apply { isAccessible = true }.set(this, id)
@@ -52,6 +73,7 @@ class FriendServiceLoginSyncTest {
 
     companion object {
         private const val USER_ID = 1L
+        private const val USER_KAKAO_ID = 1L
         private const val FRIEND_ID = 2L
         private const val FRIEND_KAKAO_ID = 2L
     }

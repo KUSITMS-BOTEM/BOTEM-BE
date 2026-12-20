@@ -126,7 +126,9 @@ class FriendService(
         val existingFriendIds = friendshipRepository.findFriendIds(userId, candidateIds).toSet()
         val removedFriendIds = friendRemovalRepository.findRemovedCounterpartIds(userId, candidateIds).toSet()
         val excludedByRemovalIds = removedFriendIds - existingFriendIds
-        val newFriendIds = candidateIds - existingFriendIds - removedFriendIds
+        // 관계 생성은 실제로 회원 행을 잠근 초기 신규 후보에 한정한다.
+        // 잠그지 않은 기존 후보가 탈퇴하면서 관계·삭제 이력이 지워져도 다시 친구로 저장하지 않는다.
+        val newFriendIds = candidateIds.intersect(initialNewFriendIds) - existingFriendIds - removedFriendIds
 
         friendshipRepository.saveAll(
             newFriendIds.flatMap { friendId -> listOf(Friendship(userId, friendId), Friendship(friendId, userId)) },
@@ -202,6 +204,9 @@ class FriendService(
 
     @Transactional
     fun deleteFriend(userId: Long, friendId: Long) {
+        // 카카오 동기화의 신규 관계 생성과 같은 순서로 회원 행을 잠가 삭제 이력이 저장되기 전에 관계가 되살아나는 경합을 막는다.
+        listOf(userId, friendId).distinct().sorted().forEach { targetUserId -> userService.lockUser(targetUserId) }
+
         if (friendshipRepository.deleteBetween(userId, friendId) == 0) {
             throw BusinessException(FriendErrorCode.FRIEND_NOT_FOUND)
         }
