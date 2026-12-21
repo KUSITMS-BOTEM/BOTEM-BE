@@ -159,7 +159,7 @@ class KakaoOAuthClientTest {
             .andRespond(withSuccess("""{ "id": 12345, "kakao_account": {} }""", MediaType.APPLICATION_JSON))
         kakaoServer.expect(requestTo(friendsUri(offset = 0))).andRespond(withStatus(HttpStatus.FORBIDDEN))
 
-        val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("auth-code", null) }
+        val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("auth-code", null, 12345L) }
 
         kakaoServer.verify()
         assertEquals(AuthErrorCode.KAKAO_FRIENDS_CONSENT_REQUIRED, exception.errorCode)
@@ -173,7 +173,7 @@ class KakaoOAuthClientTest {
             .andRespond(withSuccess("""{ "id": 12345, "kakao_account": {} }""", MediaType.APPLICATION_JSON))
         kakaoServer.expect(requestTo(friendsUri(offset = 0))).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR))
 
-        val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("auth-code", null) }
+        val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("auth-code", null, 12345L) }
 
         kakaoServer.verify()
         assertEquals(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE, exception.errorCode)
@@ -203,11 +203,26 @@ class KakaoOAuthClientTest {
         kakaoServer.expect(requestTo(friendsUri(offset = 0)))
             .andRespond(withSuccess("""{ "elements": [{ "id": 2 }, { "id": 3 }], "after_url": null }""", MediaType.APPLICATION_JSON))
 
-        val profile = client.getFriendSyncProfile("auth-code", null)
+        val profile = client.getFriendSyncProfile("auth-code", null, 12345L)
 
         kakaoServer.verify()
         assertEquals(12345L, profile.kakaoId)
         assertEquals(listOf(2L, 3L), profile.friendKakaoIds)
+    }
+
+    @Test
+    fun `다른 카카오 계정이면 친구 목록을 호출하기 전에 계정 불일치를 반환한다`() {
+        kakaoServer.expect(requestTo(TOKEN_URI))
+            .andRespond(withSuccess("""{ "access_token": "kakao-token" }""", MediaType.APPLICATION_JSON))
+        kakaoServer.expect(requestTo(USER_INFO_URI))
+            .andRespond(withSuccess("""{ "id": 12345, "kakao_account": {} }""", MediaType.APPLICATION_JSON))
+
+        val exception = assertFailsWith<BusinessException> {
+            client.getFriendSyncProfile("auth-code", null, 999L)
+        }
+
+        assertEquals(com.botem.domain.friend.exception.FriendErrorCode.KAKAO_ACCOUNT_MISMATCH, exception.errorCode)
+        kakaoServer.verify()
     }
 
     @Test
@@ -218,7 +233,7 @@ class KakaoOAuthClientTest {
         kakaoServer.expect(requestTo(USER_INFO_URI))
             .andRespond(withSuccess("""{ "id": 12345, "kakao_account": {} }""", MediaType.APPLICATION_JSON))
 
-        val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("auth-code", null) }
+        val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("auth-code", null, 12345L) }
 
         kakaoServer.verify()
         assertEquals(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE, exception.errorCode)
@@ -235,7 +250,7 @@ class KakaoOAuthClientTest {
         kakaoServer.expect(requestTo(friendsUri(offset = 0)))
             .andRespond(withSuccess("""{ "elements": [{ "id": 2 }], "after_url": null }""", MediaType.APPLICATION_JSON))
 
-        val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("code", null) }
+        val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("code", null, 12345L) }
         val profile = client.login("code", null)
 
         assertEquals(AuthErrorCode.KAKAO_UNAVAILABLE, exception.errorCode)
@@ -255,7 +270,7 @@ class KakaoOAuthClientTest {
         kakaoServer.expect(requestTo(friendsUri(offset = 0)))
             .andRespond(withSuccess("""{ "elements": [{ "id": 2 }], "after_url": null }""", MediaType.APPLICATION_JSON))
 
-        val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("code", null) }
+        val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("code", null, 12345L) }
         val profile = client.login("code", null)
 
         assertEquals(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE, exception.errorCode)

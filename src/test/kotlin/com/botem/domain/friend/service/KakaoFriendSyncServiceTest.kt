@@ -5,6 +5,7 @@ import com.botem.domain.auth.client.KakaoOAuthClient
 import com.botem.domain.friend.dto.request.KakaoFriendSyncRequest
 import com.botem.domain.friend.dto.response.KakaoFriendConnectionResult
 import com.botem.domain.friend.exception.FriendErrorCode
+import com.botem.domain.user.repository.UserRepository
 import com.botem.global.exception.BusinessException
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.time.LocalDateTime
@@ -20,11 +21,13 @@ class KakaoFriendSyncServiceTest {
     private val kakaoOAuthClient = mock(KakaoOAuthClient::class.java)
     private val friendService = mock(FriendService::class.java)
     private val meterRegistry = SimpleMeterRegistry()
-    private val service = KakaoFriendSyncService(kakaoOAuthClient, friendService, meterRegistry)
+    private val userRepository = mock(UserRepository::class.java)
+    private val service = KakaoFriendSyncService(kakaoOAuthClient, friendService, meterRegistry, userRepository)
 
     @Test
     fun `카카오 계정이 일치하면 연결 집계와 동기화 시각을 반환한다`() {
-        given(kakaoOAuthClient.getFriendSyncProfile("code", null))
+        given(userRepository.findKakaoIdById(USER_ID)).willReturn(KAKAO_ID)
+        given(kakaoOAuthClient.getFriendSyncProfile("code", null, KAKAO_ID))
             .willReturn(KakaoFriendSyncProfile(kakaoId = KAKAO_ID, friendKakaoIds = listOf(2L, 3L)))
         given(friendService.syncKakaoFriends(USER_ID, KAKAO_ID, listOf(2L, 3L)))
             .willReturn(
@@ -48,9 +51,8 @@ class KakaoFriendSyncServiceTest {
 
     @Test
     fun `카카오 계정 불일치가 발생하면 실패 지표를 남기고 예외를 전달한다`() {
-        given(kakaoOAuthClient.getFriendSyncProfile("other-account-code", null))
-            .willReturn(KakaoFriendSyncProfile(kakaoId = OTHER_KAKAO_ID, friendKakaoIds = emptyList()))
-        given(friendService.syncKakaoFriends(USER_ID, OTHER_KAKAO_ID, emptyList()))
+        given(userRepository.findKakaoIdById(USER_ID)).willReturn(KAKAO_ID)
+        given(kakaoOAuthClient.getFriendSyncProfile("other-account-code", null, KAKAO_ID))
             .willThrow(BusinessException(FriendErrorCode.KAKAO_ACCOUNT_MISMATCH))
 
         val exception = assertFailsWith<BusinessException> {
@@ -63,7 +65,8 @@ class KakaoFriendSyncServiceTest {
 
     @Test
     fun `예상하지 못한 동기화 오류도 실패 지표를 남기고 전달한다`() {
-        given(kakaoOAuthClient.getFriendSyncProfile("failed-code", null))
+        given(userRepository.findKakaoIdById(USER_ID)).willReturn(KAKAO_ID)
+        given(kakaoOAuthClient.getFriendSyncProfile("failed-code", null, KAKAO_ID))
             .willThrow(IllegalStateException("kakao response parsing failed"))
 
         assertFailsWith<IllegalStateException> {

@@ -3,6 +3,8 @@ package com.botem.domain.friend.service
 import com.botem.domain.auth.client.KakaoOAuthClient
 import com.botem.domain.friend.dto.request.KakaoFriendSyncRequest
 import com.botem.domain.friend.dto.response.KakaoFriendSyncResponse
+import com.botem.domain.user.repository.UserRepository
+import com.botem.domain.user.exception.UserErrorCode
 import com.botem.global.exception.BusinessException
 import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
@@ -14,6 +16,7 @@ class KakaoFriendSyncService(
     private val kakaoOAuthClient: KakaoOAuthClient,
     private val friendService: FriendService,
     private val meterRegistry: MeterRegistry,
+    private val userRepository: UserRepository,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -21,7 +24,9 @@ class KakaoFriendSyncService(
     // 카카오 호출은 DB 트랜잭션을 열기 전에 끝내 외부 지연 동안 DB 커넥션을 점유하지 않는다.
     fun sync(userId: Long, request: KakaoFriendSyncRequest): KakaoFriendSyncResponse =
         try {
-            val kakaoProfile = kakaoOAuthClient.getFriendSyncProfile(request.code, request.redirectUri)
+            val expectedKakaoId = userRepository.findKakaoIdById(userId)
+                ?: throw BusinessException(UserErrorCode.USER_NOT_FOUND)
+            val kakaoProfile = kakaoOAuthClient.getFriendSyncProfile(request.code, request.redirectUri, expectedKakaoId)
             val result = friendService.syncKakaoFriends(
                 userId = userId,
                 expectedKakaoId = kakaoProfile.kakaoId,

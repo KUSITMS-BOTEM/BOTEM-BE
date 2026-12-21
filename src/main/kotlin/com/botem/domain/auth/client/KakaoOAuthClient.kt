@@ -6,6 +6,7 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import com.botem.global.property.KakaoProperties
 import com.botem.global.exception.AuthErrorCode
 import com.botem.global.exception.BusinessException
+import com.botem.domain.friend.exception.FriendErrorCode
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -55,8 +56,12 @@ class KakaoOAuthClient(
 
     // 수동 동기화는 빈 친구 목록과 외부 조회 실패를 구분해야 하므로, 실패를 빈 목록으로 바꾸지 않는다.
     // 인가 코드와 카카오 회원 번호를 함께 반환해 호출자가 현재 보탬 회원과 같은 계정인지 검증할 수 있게 한다.
-    fun getFriendSyncProfile(code: String, redirectUri: String?): KakaoFriendSyncProfile {
+    fun getFriendSyncProfile(code: String, redirectUri: String?, expectedKakaoId: Long): KakaoFriendSyncProfile {
         val authorizedUser = authorize(code, redirectUri, syncAuthCircuitBreaker)
+
+        if (authorizedUser.userInfo.id != expectedKakaoId) {
+            throw BusinessException(FriendErrorCode.KAKAO_ACCOUNT_MISMATCH)
+        }
 
         return KakaoFriendSyncProfile(
             kakaoId = authorizedUser.userInfo.id,
