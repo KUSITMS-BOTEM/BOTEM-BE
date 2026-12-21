@@ -31,6 +31,8 @@ class KakaoOAuthClient(
 
     private val loginCircuitBreaker = circuitBreakerRegistry.circuitBreaker(KAKAO_CIRCUIT_BREAKER)
     private val friendsCircuitBreaker = circuitBreakerRegistry.circuitBreaker(KAKAO_FRIENDS_CIRCUIT_BREAKER)
+    private val syncAuthCircuitBreaker = circuitBreakerRegistry.circuitBreaker(KAKAO_SYNC_AUTH_CIRCUIT_BREAKER)
+    private val syncFriendsCircuitBreaker = circuitBreakerRegistry.circuitBreaker(KAKAO_SYNC_FRIENDS_CIRCUIT_BREAKER)
 
     fun getLoginUri(redirectUri: String?): String =
         UriComponentsBuilder.fromUriString(AUTHORIZE_URI)
@@ -43,7 +45,7 @@ class KakaoOAuthClient(
             .toUriString()
 
     fun login(code: String, redirectUri: String?): KakaoLoginProfile {
-        val authorizedUser = authorize(code, redirectUri)
+        val authorizedUser = authorize(code, redirectUri, loginCircuitBreaker)
 
         return KakaoLoginProfile(
             userInfo = authorizedUser.userInfo,
@@ -54,7 +56,7 @@ class KakaoOAuthClient(
     // 수동 동기화는 빈 친구 목록과 외부 조회 실패를 구분해야 하므로, 실패를 빈 목록으로 바꾸지 않는다.
     // 인가 코드와 카카오 회원 번호를 함께 반환해 호출자가 현재 보탬 회원과 같은 계정인지 검증할 수 있게 한다.
     fun getFriendSyncProfile(code: String, redirectUri: String?): KakaoFriendSyncProfile {
-        val authorizedUser = authorize(code, redirectUri)
+        val authorizedUser = authorize(code, redirectUri, syncAuthCircuitBreaker)
 
         return KakaoFriendSyncProfile(
             kakaoId = authorizedUser.userInfo.id,
@@ -62,12 +64,12 @@ class KakaoOAuthClient(
         )
     }
 
-    private fun authorize(code: String, redirectUri: String?): KakaoAuthorizedUser {
+    private fun authorize(code: String, redirectUri: String?, circuitBreaker: CircuitBreaker): KakaoAuthorizedUser {
         val resolvedRedirectUri = resolveRedirectUri(redirectUri)
 
         return try {
-            val accessToken = executeLoginCall { requestAccessToken(code, resolvedRedirectUri) }
-            val userInfo = executeLoginCall {
+            val accessToken = circuitBreaker.executeSupplier { requestAccessToken(code, resolvedRedirectUri) }
+            val userInfo = circuitBreaker.executeSupplier {
                 restClient.get()
                     .uri(USER_INFO_URI)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
@@ -78,7 +80,7 @@ class KakaoOAuthClient(
 
             KakaoAuthorizedUser(accessToken = accessToken, userInfo = userInfo)
         } catch (exception: CallNotPermittedException) {
-            log.warn("Kakao login circuit breaker is open")
+            log.warn("Kakao authorization circuit breaker is open: name={}", circuitBreaker.name)
 
             throw BusinessException(AuthErrorCode.KAKAO_UNAVAILABLE)
         } catch (exception: RestClientException) {
@@ -92,7 +94,7 @@ class KakaoOAuthClient(
     // 동의하지 않은 사용자의 오류 코드는 문서에 없어 모든 실패를 '친구 없음'으로 본다
     private fun requestFriendKakaoIdsOrEmpty(accessToken: String): List<Long> =
         try {
-            requestFriendKakaoIds(accessToken)
+            requestFriendKakaoIds(accessToken, friendsCircuitBreaker)
         } catch (exception: CallNotPermittedException) {
             log.warn("Kakao friends request skipped because circuit breaker is open")
 
@@ -105,7 +107,7 @@ class KakaoOAuthClient(
 
     private fun requestFriendKakaoIdsForSync(accessToken: String): List<Long> =
         try {
-            requestFriendKakaoIds(accessToken)
+            requestFriendKakaoIds(accessToken, syncFriendsCircuitBreaker)
         } catch (exception: CallNotPermittedException) {
             log.warn("Kakao friends sync skipped because circuit breaker is open")
 
@@ -123,10 +125,10 @@ class KakaoOAuthClient(
             throw BusinessException(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE)
         }
 
-    private fun requestFriendKakaoIds(accessToken: String): List<Long> {
+    private fun requestFriendKakaoIds(accessToken: String, circuitBreaker: CircuitBreaker): List<Long> {
         val friendKakaoIds = mutableListOf<Long>()
         for (page in 0 until MAX_FRIEND_PAGES) {
-            val response = executeFriendsCall {
+            val response = executeCall(circuitBreaker) {
                 restClient.get()
                     .uri(FRIENDS_URI, FRIENDS_PAGE_SIZE, page * FRIENDS_PAGE_SIZE)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
@@ -141,6 +143,9 @@ class KakaoOAuthClient(
 
         return friendKakaoIds
     }
+
+    private fun <T> executeCall(circuitBreaker: CircuitBreaker, request: () -> T): T =
+        circuitBreaker.executeSupplier { request() }
 
     private fun requestAccessToken(code: String, redirectUri: String): String {
         val form = LinkedMultiValueMap<String, String>().apply {
@@ -160,12 +165,6 @@ class KakaoOAuthClient(
             ?.accessToken
             ?: throw BusinessException(AuthErrorCode.KAKAO_LOGIN_FAILED)
     }
-
-    private fun <T> executeLoginCall(request: () -> T): T =
-        loginCircuitBreaker.executeSupplier { request() }
-
-    private fun <T> executeFriendsCall(request: () -> T): T =
-        friendsCircuitBreaker.executeSupplier { request() }
 
     // 카카오가 인가 코드를 임의 주소로 보내지 않도록 허용 목록과 정확히 일치하는 값만 사용
     private fun resolveRedirectUri(redirectUri: String?): String {
@@ -191,6 +190,8 @@ class KakaoOAuthClient(
         private const val FRIENDS_PAGE_SIZE = 100
         private const val KAKAO_CIRCUIT_BREAKER = "kakao"
         private const val KAKAO_FRIENDS_CIRCUIT_BREAKER = "kakaoFriends"
+        private const val KAKAO_SYNC_AUTH_CIRCUIT_BREAKER = "kakaoSyncAuth"
+        private const val KAKAO_SYNC_FRIENDS_CIRCUIT_BREAKER = "kakaoSyncFriends"
 
         // ponytail: 로그인마다 최대 5,000명까지만 연결한다. 친구가 더 많은 사용자가 생기면 비동기 동기화로 옮긴다
         private const val MAX_FRIEND_PAGES = 50

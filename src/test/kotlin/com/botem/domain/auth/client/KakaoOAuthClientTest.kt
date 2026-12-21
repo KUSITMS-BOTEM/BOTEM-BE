@@ -212,7 +212,7 @@ class KakaoOAuthClientTest {
 
     @Test
     fun `수동 동기화는 친구 조회 회로가 열리면 실패를 빈 목록으로 바꾸지 않는다`() {
-        circuitBreakerRegistry.circuitBreaker("kakaoFriends").transitionToOpenState()
+        circuitBreakerRegistry.circuitBreaker("kakaoSyncFriends").transitionToOpenState()
         kakaoServer.expect(requestTo(TOKEN_URI))
             .andRespond(withSuccess("""{ "access_token": "kakao-token" }""", MediaType.APPLICATION_JSON))
         kakaoServer.expect(requestTo(USER_INFO_URI))
@@ -222,6 +222,45 @@ class KakaoOAuthClientTest {
 
         kakaoServer.verify()
         assertEquals(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE, exception.errorCode)
+    }
+
+    @Test
+    fun `수동 동기화 회로가 열려도 로그인과 자동 친구 조회는 계속된다`() {
+        circuitBreakerRegistry.circuitBreaker("kakaoSyncAuth").transitionToOpenState()
+        circuitBreakerRegistry.circuitBreaker("kakaoSyncFriends").transitionToOpenState()
+        kakaoServer.expect(requestTo(TOKEN_URI))
+            .andRespond(withSuccess("""{ "access_token": "kakao-token" }""", MediaType.APPLICATION_JSON))
+        kakaoServer.expect(requestTo(USER_INFO_URI))
+            .andRespond(withSuccess("""{ "id": 12345, "kakao_account": {} }""", MediaType.APPLICATION_JSON))
+        kakaoServer.expect(requestTo(friendsUri(offset = 0)))
+            .andRespond(withSuccess("""{ "elements": [{ "id": 2 }], "after_url": null }""", MediaType.APPLICATION_JSON))
+
+        val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("code", null) }
+        val profile = client.login("code", null)
+
+        assertEquals(AuthErrorCode.KAKAO_UNAVAILABLE, exception.errorCode)
+        assertEquals(listOf(2L), profile.friendKakaoIds)
+        kakaoServer.verify()
+    }
+
+    @Test
+    fun `수동 친구 조회 회로가 열려도 로그인 친구 조회는 계속된다`() {
+        circuitBreakerRegistry.circuitBreaker("kakaoSyncFriends").transitionToOpenState()
+        repeat(2) {
+            kakaoServer.expect(requestTo(TOKEN_URI))
+                .andRespond(withSuccess("""{ "access_token": "kakao-token" }""", MediaType.APPLICATION_JSON))
+            kakaoServer.expect(requestTo(USER_INFO_URI))
+                .andRespond(withSuccess("""{ "id": 12345, "kakao_account": {} }""", MediaType.APPLICATION_JSON))
+        }
+        kakaoServer.expect(requestTo(friendsUri(offset = 0)))
+            .andRespond(withSuccess("""{ "elements": [{ "id": 2 }], "after_url": null }""", MediaType.APPLICATION_JSON))
+
+        val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("code", null) }
+        val profile = client.login("code", null)
+
+        assertEquals(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE, exception.errorCode)
+        assertEquals(listOf(2L), profile.friendKakaoIds)
+        kakaoServer.verify()
     }
 
     private fun friendsUri(offset: Int) = "https://kapi.kakao.com/v1/api/talk/friends?limit=100&offset=$offset"
