@@ -152,6 +152,24 @@ class KakaoOAuthClientTest {
     }
 
     @Test
+    fun `수동 동기화 인증은 HALF_OPEN에서 토큰과 회원 정보 조회를 한 호출로 기록한다`() {
+        val circuitBreaker = circuitBreakerRegistry.circuitBreaker("kakaoSyncAuth")
+        circuitBreaker.transitionToOpenState()
+        circuitBreaker.transitionToHalfOpenState()
+        kakaoServer.expect(requestTo(TOKEN_URI))
+            .andRespond(withSuccess("""{ "access_token": "kakao-token" }""", MediaType.APPLICATION_JSON))
+        kakaoServer.expect(requestTo(USER_INFO_URI))
+            .andRespond(withSuccess("""{ "id": 12345, "kakao_account": {} }""", MediaType.APPLICATION_JSON))
+        kakaoServer.expect(requestTo(friendsUri(offset = 0)))
+            .andRespond(withSuccess("""{ "elements": [], "after_url": null }""", MediaType.APPLICATION_JSON))
+
+        client.getFriendSyncProfile("auth-code", null, 12345L)
+
+        assertEquals(1, circuitBreaker.metrics.numberOfSuccessfulCalls)
+        kakaoServer.verify()
+    }
+
+    @Test
     fun `수동 동기화는 카카오 친구 제공 동의가 없으면 동의 필요 오류를 반환한다`() {
         kakaoServer.expect(requestTo(TOKEN_URI))
             .andRespond(withSuccess("""{ "access_token": "kakao-token" }""", MediaType.APPLICATION_JSON))

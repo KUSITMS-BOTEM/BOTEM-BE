@@ -73,17 +73,17 @@ class KakaoOAuthClient(
         val resolvedRedirectUri = resolveRedirectUri(redirectUri)
 
         return try {
-            val accessToken = circuitBreaker.executeSupplier { requestAccessToken(code, resolvedRedirectUri) }
-            val userInfo = circuitBreaker.executeSupplier {
-                restClient.get()
+            circuitBreaker.executeSupplier {
+                val accessToken = requestAccessToken(code, resolvedRedirectUri)
+                val userInfo = restClient.get()
                     .uri(USER_INFO_URI)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
                     .retrieve()
                     .body<KakaoUserInfoResponse>()
                     ?: throw BusinessException(AuthErrorCode.KAKAO_LOGIN_FAILED)
-            }
 
-            KakaoAuthorizedUser(accessToken = accessToken, userInfo = userInfo)
+                KakaoAuthorizedUser(accessToken = accessToken, userInfo = userInfo)
+            }
         } catch (exception: CallNotPermittedException) {
             log.warn("Kakao authorization circuit breaker is open: name={}", circuitBreaker.name)
 
