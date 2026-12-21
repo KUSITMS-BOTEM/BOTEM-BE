@@ -36,6 +36,9 @@ interface UserRepository : JpaRepository<User, Long> {
     @Query("SELECT u.status FROM User u WHERE u.id = :userId")
     fun findStatusById(@Param("userId") userId: Long): UserStatus?
 
+    @Query("SELECT u.kakaoId FROM User u WHERE u.id = :userId")
+    fun findKakaoIdById(@Param("userId") userId: Long): Long?
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM User u WHERE u.id = :userId")
     fun findByIdForUpdate(@Param("userId") userId: Long): User?

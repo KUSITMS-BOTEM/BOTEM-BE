@@ -75,8 +75,11 @@ class FriendService(
         userId: Long,
         expectedKakaoId: Long,
         friendKakaoIds: Collection<Long>,
-    ): KakaoFriendConnectionResult =
-        connectKakaoFriends(userId, friendKakaoIds, expectedKakaoId)
+    ): KakaoFriendConnectionResult {
+        // 잠금 전 스칼라 조회로 불일치 요청을 거절한다. 최종 검증은 기존 잠금 이후에도 수행한다.
+        userRepository.findKakaoIdById(userId)?.let { validateKakaoAccount(it, expectedKakaoId) }
+        return connectKakaoFriends(userId, friendKakaoIds, expectedKakaoId)
+    }
 
     private fun connectKakaoFriends(
         userId: Long,

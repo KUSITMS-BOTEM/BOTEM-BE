@@ -52,6 +52,7 @@ class FriendServiceLoginSyncTest {
     fun `수동 동기화는 잠그지 않은 기존 친구가 재조회에서 사라져도 관계를 다시 저장하지 않는다`() {
         val me = User(kakaoId = USER_KAKAO_ID, nickname = "지유", profileImageUrl = null).withId(USER_ID)
         val alreadyConnectedFriend = User(kakaoId = FRIEND_KAKAO_ID, nickname = "민지", profileImageUrl = null).withId(FRIEND_ID)
+        given(userRepository.findKakaoIdById(USER_ID)).willReturn(USER_KAKAO_ID)
         given(userRepository.findAllByKakaoIdInAndStatus(setOf(FRIEND_KAKAO_ID), UserStatus.ACTIVE))
             .willReturn(listOf(alreadyConnectedFriend))
         given(friendshipRepository.findFriendIds(USER_ID, listOf(FRIEND_ID)))
@@ -79,6 +80,20 @@ class FriendServiceLoginSyncTest {
 
         assertEquals(FriendErrorCode.FRIEND_NOT_FOUND, exception.errorCode)
         verifyNoInteractions(userService)
+    }
+
+    @Test
+    fun `카카오 계정이 일치하지 않으면 친구 후보 조회와 회원 잠금 전에 거절한다`() {
+        given(userRepository.findKakaoIdById(USER_ID)).willReturn(USER_KAKAO_ID)
+
+        val exception = assertFailsWith<com.botem.global.exception.BusinessException> {
+            friendService.syncKakaoFriends(USER_ID, 999L, listOf(FRIEND_KAKAO_ID))
+        }
+
+        assertEquals(FriendErrorCode.KAKAO_ACCOUNT_MISMATCH, exception.errorCode)
+        verifyNoInteractions(userService, friendshipRepository, friendRemovalRepository)
+        org.mockito.Mockito.verify(userRepository, org.mockito.Mockito.never())
+            .findAllByKakaoIdInAndStatus(setOf(FRIEND_KAKAO_ID), UserStatus.ACTIVE)
     }
 
     private fun User.withId(id: Long): User =
