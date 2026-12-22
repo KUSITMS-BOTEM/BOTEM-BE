@@ -112,7 +112,7 @@ class KakaoOAuthClient(
 
     private fun requestFriendKakaoIdsForSync(accessToken: String): List<Long> =
         try {
-            requestFriendKakaoIds(accessToken, syncFriendsCircuitBreaker)
+            requestFriendKakaoIds(accessToken, syncFriendsCircuitBreaker, requireComplete = true)
         } catch (exception: CallNotPermittedException) {
             log.warn("Kakao friends sync skipped because circuit breaker is open")
 
@@ -130,7 +130,11 @@ class KakaoOAuthClient(
             throw BusinessException(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE)
         }
 
-    private fun requestFriendKakaoIds(accessToken: String, circuitBreaker: CircuitBreaker): List<Long> {
+    private fun requestFriendKakaoIds(
+        accessToken: String,
+        circuitBreaker: CircuitBreaker,
+        requireComplete: Boolean = false,
+    ): List<Long> {
         val friendKakaoIds = mutableListOf<Long>()
         for (page in 0 until MAX_FRIEND_PAGES) {
             val response = executeCall(circuitBreaker) {
@@ -143,6 +147,10 @@ class KakaoOAuthClient(
             response.elements.mapTo(friendKakaoIds) { it.id }
             if (response.afterUrl == null) {
                 break
+            }
+            if (requireComplete && page == MAX_FRIEND_PAGES - 1) {
+                log.warn("Kakao friends sync exceeded the page limit")
+                throw BusinessException(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE)
             }
         }
 

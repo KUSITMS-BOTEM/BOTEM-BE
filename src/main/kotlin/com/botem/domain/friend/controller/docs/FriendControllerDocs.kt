@@ -82,6 +82,7 @@ interface FriendControllerDocs {
             인가 코드의 카카오 계정은 현재 로그인한 회원의 카카오 계정과 같아야 합니다.
             이미 연결된 친구는 유지하고, 본인 또는 상대가 과거에 삭제한 친구는 자동으로 다시 연결하지 않습니다.
             카카오 Access Token은 저장하지 않으며, 기존 보탬 Access Token·Refresh Token도 재발급하지 않습니다.
+            카카오 친구 목록이 조회 상한(50페이지)을 초과하면 부분 결과를 저장하지 않고 AUTH_009 오류를 반환합니다.
         """,
     )
     @RequestBody(

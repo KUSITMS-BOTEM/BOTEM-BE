@@ -229,6 +229,58 @@ class KakaoOAuthClientTest {
     }
 
     @Test
+    fun `수동 동기화에서 마지막 허용 페이지에도 다음 페이지가 있으면 실패한다`() {
+        kakaoServer.expect(requestTo(TOKEN_URI))
+            .andRespond(withSuccess("""{ "access_token": "kakao-token" }""", MediaType.APPLICATION_JSON))
+        kakaoServer.expect(requestTo(USER_INFO_URI))
+            .andRespond(withSuccess("""{ "id": 12345, "kakao_account": {} }""", MediaType.APPLICATION_JSON))
+        repeat(50) { page ->
+            kakaoServer.expect(requestTo(friendsUri(offset = page * 100)))
+                .andRespond(withSuccess("""{ "elements": [{ "id": 2 }], "after_url": "next" }""", MediaType.APPLICATION_JSON))
+        }
+
+        val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("auth-code", null, 12345L) }
+
+        assertEquals(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE, exception.errorCode)
+        kakaoServer.verify()
+    }
+
+    @Test
+    fun `수동 동기화에서 마지막 허용 페이지가 끝이면 성공한다`() {
+        kakaoServer.expect(requestTo(TOKEN_URI))
+            .andRespond(withSuccess("""{ "access_token": "kakao-token" }""", MediaType.APPLICATION_JSON))
+        kakaoServer.expect(requestTo(USER_INFO_URI))
+            .andRespond(withSuccess("""{ "id": 12345, "kakao_account": {} }""", MediaType.APPLICATION_JSON))
+        repeat(50) { page ->
+            val afterUrl = if (page == 49) "null" else "\"next\""
+            kakaoServer.expect(requestTo(friendsUri(offset = page * 100)))
+                .andRespond(withSuccess("""{ "elements": [{ "id": 2 }], "after_url": $afterUrl }""", MediaType.APPLICATION_JSON))
+        }
+
+        val profile = client.getFriendSyncProfile("auth-code", null, 12345L)
+
+        assertEquals(50, profile.friendKakaoIds.size)
+        kakaoServer.verify()
+    }
+
+    @Test
+    fun `로그인은 페이지 상한을 넘어도 기존처럼 조회한 친구 목록으로 계속한다`() {
+        kakaoServer.expect(requestTo(TOKEN_URI))
+            .andRespond(withSuccess("""{ "access_token": "kakao-token" }""", MediaType.APPLICATION_JSON))
+        kakaoServer.expect(requestTo(USER_INFO_URI))
+            .andRespond(withSuccess("""{ "id": 12345, "kakao_account": {} }""", MediaType.APPLICATION_JSON))
+        repeat(50) { page ->
+            kakaoServer.expect(requestTo(friendsUri(offset = page * 100)))
+                .andRespond(withSuccess("""{ "elements": [{ "id": 2 }], "after_url": "next" }""", MediaType.APPLICATION_JSON))
+        }
+
+        val profile = client.login("auth-code", null)
+
+        assertEquals(50, profile.friendKakaoIds.size)
+        kakaoServer.verify()
+    }
+
+    @Test
     fun `다른 카카오 계정이면 친구 목록을 호출하기 전에 계정 불일치를 반환한다`() {
         kakaoServer.expect(requestTo(TOKEN_URI))
             .andRespond(withSuccess("""{ "access_token": "kakao-token" }""", MediaType.APPLICATION_JSON))
