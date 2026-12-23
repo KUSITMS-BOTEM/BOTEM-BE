@@ -117,6 +117,10 @@ class KakaoOAuthClient(
             log.warn("Kakao friends sync skipped because circuit breaker is open")
 
             throw BusinessException(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE)
+        } catch (exception: KakaoFriendsEmptyBodyException) {
+            log.warn("Kakao friends sync returned an empty response body")
+
+            throw BusinessException(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE)
         } catch (exception: RestClientResponseException) {
             if (exception.statusCode == HttpStatus.FORBIDDEN) {
                 throw BusinessException(AuthErrorCode.KAKAO_FRIENDS_CONSENT_REQUIRED)
@@ -138,17 +142,17 @@ class KakaoOAuthClient(
         val friendKakaoIds = mutableListOf<Long>()
         for (page in 0 until MAX_FRIEND_PAGES) {
             val response = executeCall(circuitBreaker) {
-                restClient.get()
+                val body = restClient.get()
                     .uri(FRIENDS_URI, FRIENDS_PAGE_SIZE, page * FRIENDS_PAGE_SIZE)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
                     .retrieve()
                     .body<KakaoFriendsResponse>()
+                if (body == null && requireComplete) {
+                    throw KakaoFriendsEmptyBodyException()
+                }
+                body
             }
             if (response == null) {
-                if (requireComplete) {
-                    log.warn("Kakao friends sync returned an empty response body")
-                    throw BusinessException(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE)
-                }
                 break
             }
             response.elements.mapTo(friendKakaoIds) { it.id }

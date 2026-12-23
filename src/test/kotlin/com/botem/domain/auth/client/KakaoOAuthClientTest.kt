@@ -9,6 +9,8 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
+import org.springframework.boot.env.YamlPropertySourceLoader
+import org.springframework.core.io.ClassPathResource
 import org.springframework.test.web.client.MockRestServiceServer
 import org.springframework.test.web.client.match.MockRestRequestMatchers.content
 import org.springframework.test.web.client.match.MockRestRequestMatchers.header
@@ -19,6 +21,7 @@ import org.springframework.test.web.client.response.MockRestResponseCreators.wit
 import org.springframework.util.LinkedMultiValueMap
 import org.springframework.web.client.RestClient
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
 
 class KakaoOAuthClientTest {
@@ -241,7 +244,20 @@ class KakaoOAuthClientTest {
         val exception = assertFailsWith<BusinessException> { client.getFriendSyncProfile("auth-code", null, 12345L) }
 
         assertEquals(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE, exception.errorCode)
+        assertEquals(1, circuitBreakerRegistry.circuitBreaker("kakaoSyncFriends").metrics.numberOfFailedCalls)
         kakaoServer.verify()
+    }
+
+    @Test
+    fun `수동 동기화 회로 설정은 빈 본문 예외를 실패 집계 대상으로 등록한다`() {
+        val properties = YamlPropertySourceLoader().load("application", ClassPathResource("application.yaml"))
+        val exceptionClassName = KakaoFriendsEmptyBodyException::class.java.name
+
+        assertTrue(properties.any { source ->
+            (0..5).any { index ->
+                source.getProperty("resilience4j.circuitbreaker.instances.kakaoSyncFriends.record-exceptions[$index]") == exceptionClassName
+            }
+        })
     }
 
     @Test
