@@ -143,7 +143,14 @@ class KakaoOAuthClient(
                     .header(HttpHeaders.AUTHORIZATION, "Bearer $accessToken")
                     .retrieve()
                     .body<KakaoFriendsResponse>()
-            } ?: break
+            }
+            if (response == null) {
+                if (requireComplete) {
+                    log.warn("Kakao friends sync returned an empty response body")
+                    throw BusinessException(AuthErrorCode.KAKAO_FRIENDS_UNAVAILABLE)
+                }
+                break
+            }
             response.elements.mapTo(friendKakaoIds) { it.id }
             if (response.afterUrl == null) {
                 break
