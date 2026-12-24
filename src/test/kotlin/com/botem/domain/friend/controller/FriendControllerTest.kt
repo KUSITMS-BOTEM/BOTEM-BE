@@ -6,8 +6,11 @@ import com.botem.domain.friend.exception.FriendErrorCode
 import com.botem.domain.friend.dto.response.FriendProfileResponse
 import com.botem.domain.friend.dto.response.FriendProfileWishResponse
 import com.botem.domain.friend.dto.response.FriendWishResponse
+import com.botem.domain.friend.dto.response.KakaoFriendSyncResponse
 import com.botem.domain.friend.service.FriendProfileService
 import com.botem.domain.friend.service.FriendService
+import com.botem.domain.friend.service.KakaoFriendSyncService
+import com.botem.global.exception.AuthErrorCode
 import com.botem.global.exception.BusinessException
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
@@ -42,6 +45,9 @@ class FriendControllerTest {
 
     @MockitoBean
     private lateinit var friendProfileService: FriendProfileService
+
+    @MockitoBean
+    private lateinit var kakaoFriendSyncService: KakaoFriendSyncService
 
     @Test
     fun `위시 프로필 키로 친구를 맺는다`() {
@@ -100,6 +106,82 @@ class FriendControllerTest {
             .andExpect(jsonPath("$.data.friends[0].fundingInProgress").value(true))
             .andExpect(jsonPath("$.data.friends[0].surpriseFundingInProgress").value(false))
             .andExpect(jsonPath("$.data.friends[0].fundingDeadline").value("2026-10-30T23:59:59"))
+    }
+
+    @Test
+    fun `카카오 친구를 동기화하고 집계 결과를 반환한다`() {
+        given(kakaoFriendSyncService.sync(USER_ID, com.botem.domain.friend.dto.request.KakaoFriendSyncRequest("code", null)))
+            .willReturn(
+                KakaoFriendSyncResponse(
+                    syncedAt = LocalDateTime.of(2026, 12, 17, 14, 0),
+                    kakaoFriendCount = 5,
+                    activeBotemMemberCount = 3,
+                    alreadyConnectedCount = 1,
+                    excludedByRemovalCount = 1,
+                    newlyConnectedCount = 1,
+                ),
+            )
+
+        mockMvc.perform(
+            post("/api/friends/kakao-sync")
+                .with(loggedIn())
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{ "code": "code" }"""),
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.kakaoFriendCount").value(5))
+            .andExpect(jsonPath("$.data.newlyConnectedCount").value(1))
+            .andExpect(jsonPath("$.data.syncedAt").value("2026-12-17T14:00:00"))
+    }
+
+    @Test
+    fun `카카오 친구 동기화의 인가 코드가 비어 있으면 400을 반환한다`() {
+        mockMvc.perform(
+            post("/api/friends/kakao-sync")
+                .with(loggedIn())
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{ "code": " " }"""),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("COMMON_001"))
+
+        verifyNoInteractions(kakaoFriendSyncService)
+    }
+
+    @Test
+    fun `다른 카카오 계정으로 동기화하면 403을 반환한다`() {
+        willThrow(BusinessException(FriendErrorCode.KAKAO_ACCOUNT_MISMATCH))
+            .given(kakaoFriendSyncService)
+            .sync(USER_ID, com.botem.domain.friend.dto.request.KakaoFriendSyncRequest("other-code", null))
+
+        mockMvc.perform(
+            post("/api/friends/kakao-sync")
+                .with(loggedIn())
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{ "code": "other-code" }"""),
+        )
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error.code").value("FRIEND_004"))
+    }
+
+    @Test
+    fun `카카오 친구 제공 동의가 없으면 400을 반환한다`() {
+        willThrow(BusinessException(AuthErrorCode.KAKAO_FRIENDS_CONSENT_REQUIRED))
+            .given(kakaoFriendSyncService)
+            .sync(USER_ID, com.botem.domain.friend.dto.request.KakaoFriendSyncRequest("code-without-friends-consent", null))
+
+        mockMvc.perform(
+            post("/api/friends/kakao-sync")
+                .with(loggedIn())
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{ "code": "code-without-friends-consent" }"""),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("AUTH_008"))
     }
 
     @Test

@@ -277,6 +277,7 @@ erDiagram
         varchar birth_month_day "nullable"
         varchar name "nullable"
         varchar email "nullable"
+        datetime last_kakao_friend_synced_at "nullable"
     }
     wishes {
         bigint id PK

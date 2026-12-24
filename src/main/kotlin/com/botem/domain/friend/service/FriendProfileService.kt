@@ -86,8 +86,9 @@ class FriendProfileService(
             throw BusinessException(FriendErrorCode.FRIEND_NOT_FOUND)
         }
 
-        // 탈퇴하면 같은 트랜잭션에서 친구 관계가 지워지므로 친구 관계가 있으면 활성 회원이다
+        // 탈퇴와 친구 관계 삭제는 같은 트랜잭션이지만, 조회 시점 경합·과거 데이터가 남아도 탈퇴 회원의 위시는 열지 않는다.
         return userRepository.findById(friendId)
+            .filter { it.status == UserStatus.ACTIVE }
             .orElseThrow { BusinessException(FriendErrorCode.FRIEND_NOT_FOUND) }
     }
 

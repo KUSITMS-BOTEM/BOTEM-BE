@@ -128,6 +128,31 @@ sudo certbot --nginx -d api.botem.site -d api.botem.me --expand
 bash ~/botem/deploy.sh <ECR 이미지>:<이전 커밋 SHA>
 ```
 
+### 카카오 친구 동기화 시각 정리
+
+V43 적용 후 이를 모르는 이전 이미지로 롤백하면, 롤백 기간에 탈퇴한 회원의 `last_kakao_friend_synced_at`이 남을 수 있습니다. 이전 이미지가 새 스키마에서 정상 기동하는지 확인하고, 해당 이미지가 탈퇴 요청을 처리하는 동안은 값이 다시 남을 수 있으므로 모니터링합니다. V43을 처리하는 버전으로 전환한 뒤에도 이미 탈퇴한 회원의 값은 자동으로 정리되지 않습니다.
+
+DB 담당자가 대상 DB와 최신 복구 지점을 확인한 후 다음 순서로 처리합니다. 대상 회원 ID나 시각은 로그·공유 문서에 기록하지 않고, 건수만 확인합니다. 실제 데이터 변경은 별도 승인 후 실행합니다.
+
+```sql
+-- 정리 대상 확인 (V43 컬럼이 존재하는 DB에서 실행)
+SELECT COUNT(*) AS remaining_count
+FROM users
+WHERE status = 'WITHDRAWN' AND last_kakao_friend_synced_at IS NOT NULL;
+
+-- 대상 건수를 확인하고 승인받은 뒤 실행
+UPDATE users
+SET last_kakao_friend_synced_at = NULL
+WHERE status = 'WITHDRAWN' AND last_kakao_friend_synced_at IS NOT NULL;
+
+-- 정리 후 0건인지 검증
+SELECT COUNT(*) AS remaining_count
+FROM users
+WHERE status = 'WITHDRAWN' AND last_kakao_friend_synced_at IS NOT NULL;
+```
+
+구버전이 계속 탈퇴 요청을 처리한다면 정리 후에도 값이 새로 남을 수 있습니다. 신버전 전환 후 다시 검증하고, 구버전 사용을 계속해야 한다면 정리 및 검증을 반복합니다.
+
 ## 모니터링
 
 EC2에는 수집 에이전트(Grafana Alloy)만 두고, 지표는 Grafana Cloud(무료 플랜: 지표 1만 개, 14일 보관)로 보냅니다. t3.micro는 메모리·디스크 여유가 작고, 감시 대상과 같은 서버에 모니터링을 두면 서버 장애 때 알림도 함께 끊기기 때문입니다.

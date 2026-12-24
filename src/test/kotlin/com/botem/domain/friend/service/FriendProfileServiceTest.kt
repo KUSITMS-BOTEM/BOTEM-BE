@@ -97,6 +97,19 @@ class FriendProfileServiceTest {
     }
 
     @Test
+    fun `관계 행이 남아 있어도 탈퇴한 친구의 프로필과 위시 상세를 조회할 수 없다`() {
+        given(friendshipRepository.existsByUserIdAndFriendId(VIEWER_ID, TARGET_ID)).willReturn(true)
+        given(userRepository.findById(TARGET_ID)).willReturn(Optional.of(target(UserStatus.WITHDRAWN)))
+
+        val profileException = assertFailsWith<BusinessException> { service.getFriendProfile(VIEWER_ID, TARGET_ID) }
+        val wishException = assertFailsWith<BusinessException> { service.getFriendWish(VIEWER_ID, TARGET_ID, 11L) }
+
+        assertEquals(FriendErrorCode.FRIEND_NOT_FOUND, profileException.errorCode)
+        assertEquals(FriendErrorCode.FRIEND_NOT_FOUND, wishException.errorCode)
+        verifyNoInteractions(fundingRepository, wishRepository)
+    }
+
+    @Test
     fun `위시 프로필은 비로그인에게 위시와 서프라이즈를 숨긴다`() {
         givenWishProfileTarget()
 

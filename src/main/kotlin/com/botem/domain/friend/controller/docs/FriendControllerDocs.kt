@@ -1,9 +1,11 @@
 package com.botem.domain.friend.controller.docs
 
 import com.botem.domain.friend.dto.request.AddFriendRequest
+import com.botem.domain.friend.dto.request.KakaoFriendSyncRequest
 import com.botem.domain.friend.dto.response.FriendListResponse
 import com.botem.domain.friend.dto.response.FriendProfileResponse
 import com.botem.domain.friend.dto.response.FriendWishResponse
+import com.botem.domain.friend.dto.response.KakaoFriendSyncResponse
 import com.botem.global.response.ApiResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -72,6 +74,72 @@ interface FriendControllerDocs {
     fun getFriends(
         @Parameter(hidden = true) userId: Long,
     ): ApiResponse<FriendListResponse>
+
+    @Operation(
+        summary = "카카오 친구 동기화",
+        description = """
+            카카오 인가 코드로 최신 카카오 친구 목록을 다시 조회해 활성 보탬 회원만 증분 연결합니다.
+            인가 코드의 카카오 계정은 현재 로그인한 회원의 카카오 계정과 같아야 합니다.
+            이미 연결된 친구는 유지하고, 본인 또는 상대가 과거에 삭제한 친구는 자동으로 다시 연결하지 않습니다.
+            카카오 Access Token은 저장하지 않으며, 기존 보탬 Access Token·Refresh Token도 재발급하지 않습니다.
+            카카오 친구 목록이 조회 상한(50페이지)을 초과하면 부분 결과를 저장하지 않고 AUTH_009 오류를 반환합니다.
+            카카오 친구 목록 응답에 본문이 없는 경우에도 AUTH_009 오류를 반환합니다.
+        """,
+    )
+    @RequestBody(
+        content = [
+            Content(
+                examples = [
+                    ExampleObject(
+                        value = """{ "code": "카카오에서 전달받은 인가 코드", "redirectUri": "https://botem.me/auth/callback" }""",
+                    ),
+                ],
+            ),
+        ],
+    )
+    @ApiResponses(
+        SwaggerApiResponse(
+            responseCode = "200",
+            description = "동기화 성공",
+            content = [Content(examples = [ExampleObject(value = KAKAO_FRIEND_SYNC_RESPONSE_EXAMPLE)])],
+        ),
+        SwaggerApiResponse(
+            responseCode = "400",
+            description = "인가 코드 누락·만료, 카카오 친구 제공 동의 없음, 허용되지 않은 redirect URI",
+            content = [
+                Content(
+                    examples = [
+                        ExampleObject(name = "COMMON_001", summary = "code 누락", value = INVALID_INPUT_EXAMPLE),
+                        ExampleObject(name = "AUTH_004", summary = "인가 코드 오류", value = KAKAO_LOGIN_FAILED_EXAMPLE),
+                        ExampleObject(name = "AUTH_005", summary = "redirect URI 오류", value = INVALID_REDIRECT_URI_EXAMPLE),
+                        ExampleObject(name = "AUTH_008", summary = "카카오 친구 제공 동의 필요", value = KAKAO_FRIENDS_CONSENT_REQUIRED_EXAMPLE),
+                    ],
+                ),
+            ],
+        ),
+        SwaggerApiResponse(responseCode = "401", description = "인증 실패"),
+        SwaggerApiResponse(
+            responseCode = "403",
+            description = "현재 로그인한 회원과 카카오 계정 불일치",
+            content = [Content(examples = [ExampleObject(name = "FRIEND_004", value = KAKAO_ACCOUNT_MISMATCH_EXAMPLE)])],
+        ),
+        SwaggerApiResponse(
+            responseCode = "503",
+            description = "카카오 로그인 또는 친구 조회 회로가 열려 일시적으로 호출할 수 없음",
+            content = [
+                Content(
+                    examples = [
+                        ExampleObject(name = "AUTH_007", summary = "카카오 로그인 장애", value = KAKAO_UNAVAILABLE_EXAMPLE),
+                        ExampleObject(name = "AUTH_009", summary = "카카오 친구 목록 조회 장애", value = KAKAO_FRIENDS_UNAVAILABLE_EXAMPLE),
+                    ],
+                ),
+            ],
+        ),
+    )
+    fun syncKakaoFriends(
+        @Parameter(hidden = true) userId: Long,
+        request: KakaoFriendSyncRequest,
+    ): ApiResponse<KakaoFriendSyncResponse>
 
     @Operation(
         summary = "친구 프로필 조회",
@@ -204,6 +272,21 @@ interface FriendControllerDocs {
             }
         """
 
+        private const val KAKAO_FRIEND_SYNC_RESPONSE_EXAMPLE = """
+            {
+              "success": true,
+              "data": {
+                "syncedAt": "2026-12-17T14:00:00",
+                "kakaoFriendCount": 20,
+                "activeBotemMemberCount": 8,
+                "alreadyConnectedCount": 5,
+                "excludedByRemovalCount": 1,
+                "newlyConnectedCount": 2
+              },
+              "error": null
+            }
+        """
+
         const val FRIEND_PROFILE_EXAMPLE = """
             {
               "success": true,
@@ -286,6 +369,62 @@ interface FriendControllerDocs {
                 "message": "친구가 아닌 회원입니다.",
                 "detail": null
               }
+            }
+        """
+
+        private const val INVALID_INPUT_EXAMPLE = """
+            {
+              "success": false,
+              "data": null,
+              "error": { "code": "COMMON_001", "message": "잘못된 입력값입니다.", "detail": "code: 공백일 수 없습니다" }
+            }
+        """
+
+        private const val KAKAO_LOGIN_FAILED_EXAMPLE = """
+            {
+              "success": false,
+              "data": null,
+              "error": { "code": "AUTH_004", "message": "카카오 로그인에 실패했습니다.", "detail": null }
+            }
+        """
+
+        private const val INVALID_REDIRECT_URI_EXAMPLE = """
+            {
+              "success": false,
+              "data": null,
+              "error": { "code": "AUTH_005", "message": "허용되지 않은 redirect URI입니다.", "detail": null }
+            }
+        """
+
+        private const val KAKAO_UNAVAILABLE_EXAMPLE = """
+            {
+              "success": false,
+              "data": null,
+              "error": { "code": "AUTH_007", "message": "카카오 로그인 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.", "detail": null }
+            }
+        """
+
+        private const val KAKAO_FRIENDS_CONSENT_REQUIRED_EXAMPLE = """
+            {
+              "success": false,
+              "data": null,
+              "error": { "code": "AUTH_008", "message": "카카오 친구 목록 제공 동의가 필요합니다.", "detail": null }
+            }
+        """
+
+        private const val KAKAO_FRIENDS_UNAVAILABLE_EXAMPLE = """
+            {
+              "success": false,
+              "data": null,
+              "error": { "code": "AUTH_009", "message": "카카오 친구 목록을 일시적으로 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.", "detail": null }
+            }
+        """
+
+        private const val KAKAO_ACCOUNT_MISMATCH_EXAMPLE = """
+            {
+              "success": false,
+              "data": null,
+              "error": { "code": "FRIEND_004", "message": "현재 로그인한 카카오 계정과 일치하지 않습니다.", "detail": null }
             }
         """
     }

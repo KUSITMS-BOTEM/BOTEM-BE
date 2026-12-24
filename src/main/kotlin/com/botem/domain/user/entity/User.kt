@@ -14,9 +14,11 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.MonthDay
 import java.util.UUID
+import org.hibernate.annotations.DynamicUpdate
 
 @Entity
 @Table(name = "users")
+@DynamicUpdate
 class User(
     kakaoId: Long,
 
@@ -37,6 +39,8 @@ class User(
     status: UserStatus = UserStatus.ACTIVE,
 
     withdrawnAt: LocalDateTime? = null,
+
+    lastKakaoFriendSyncedAt: LocalDateTime? = null,
 ) : BaseEntity() {
 
     @Id
@@ -86,6 +90,10 @@ class User(
     var withdrawnAt: LocalDateTime? = withdrawnAt
         protected set
 
+    @Column(name = "last_kakao_friend_synced_at")
+    var lastKakaoFriendSyncedAt: LocalDateTime? = lastKakaoFriendSyncedAt
+        protected set
+
     fun updateProfile(
         name: String,
         birthday: MonthDay?,
@@ -98,6 +106,10 @@ class User(
 
     fun updateEmail(email: String?) {
         this.email = email
+    }
+
+    fun markKakaoFriendSyncedAt(syncedAt: LocalDateTime) {
+        lastKakaoFriendSyncedAt = syncedAt
     }
 
     fun disconnectKakao() {
@@ -116,6 +128,7 @@ class User(
         kakaoConnected = false
         status = UserStatus.WITHDRAWN
         this.withdrawnAt = withdrawnAt
+        lastKakaoFriendSyncedAt = null
     }
 
     companion object {
