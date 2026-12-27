@@ -1,0 +1,169 @@
+package com.botem.domain.funding.performance
+
+import com.botem.domain.account.entity.Bank
+import com.botem.domain.funding.dto.request.AccessGuestContributionRequest
+import com.botem.domain.funding.entity.Contribution
+import com.botem.domain.funding.entity.ContributionStatus
+import com.botem.domain.funding.entity.Funding
+import com.botem.domain.funding.entity.FundingPayoutAccountSnapshot
+import com.botem.domain.funding.entity.FundingProductSnapshot
+import com.botem.domain.funding.repository.ContributionRepository
+import com.botem.domain.funding.repository.FundingRepository
+import com.botem.domain.funding.service.GuestContributionAccessTokenProvider
+import com.botem.domain.funding.service.GuestContributionPasswordVerifier
+import com.botem.domain.funding.service.GuestContributionService
+import com.botem.domain.funding.service.IssuedGuestContributionAccessToken
+import com.botem.domain.funding.service.RollingPaperAttachmentService
+import com.botem.domain.user.entity.User
+import com.botem.domain.user.repository.UserRepository
+import com.botem.global.config.JpaAuditingConfig
+import com.botem.global.file.FileUrlResolver
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDateTime
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.math.ceil
+import kotlin.test.assertEquals
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.BDDMockito.given
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
+import org.springframework.test.context.TestPropertySource
+import org.springframework.test.context.bean.override.mockito.MockitoBean
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.mysql.MySQLContainer
+
+// HTTP를 거치지 않고 서비스 트랜잭션과 MySQL 잠금 경합을 측정한다. 숫자는 CI 합격 기준이 아니다.
+@Tag("performance")
+@DataJpaTest(showSql = false)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Testcontainers(disabledWithoutDocker = true)
+@Import(JpaAuditingConfig::class, GuestContributionService::class, GuestContributionPasswordVerifier::class, GuestAuthenticationPerformanceTest.Config::class)
+@TestPropertySource(properties = ["spring.flyway.enabled=true", "spring.jpa.hibernate.ddl-auto=validate", "spring.datasource.driver-class-name=", "spring.datasource.hikari.maximum-pool-size=12"])
+class GuestAuthenticationPerformanceTest {
+    @Autowired private lateinit var service: GuestContributionService
+    @Autowired private lateinit var userRepository: UserRepository
+    @Autowired private lateinit var fundingRepository: FundingRepository
+    @Autowired private lateinit var contributionRepository: ContributionRepository
+    @Autowired private lateinit var jdbc: JdbcTemplate
+    @MockitoBean private lateinit var tokenProvider: GuestContributionAccessTokenProvider
+    @MockitoBean private lateinit var attachmentService: RollingPaperAttachmentService
+    @MockitoBean private lateinit var fileUrlResolver: FileUrlResolver
+
+    @Test
+    fun `동일 펀딩 집중과 펀딩 분산의 비회원 인증 성능을 측정한다`() {
+        given(tokenProvider.issue(anyLong(), anyLong()))
+            .willReturn(IssuedGuestContributionAccessToken("synthetic-token", Instant.parse("2030-01-01T00:00:00Z")))
+        val owner = userRepository.saveAndFlush(User(kakaoId = 361L, nickname = "측정용", profileImageUrl = null))
+        val now = LocalDateTime.now()
+        val fundings = (0 until CONCURRENCY).map {
+            fundingRepository.saveAndFlush(
+                Funding.createBirthday(
+                    ownerId = owner.id, targetAmount = 100_000L, deadline = now.plusDays(3),
+                    story = "성능 측정", promise = null,
+                    product = FundingProductSnapshot(null, "측정 상품", "https://example.com/image", 100_000L, "https://example.com/item"),
+                    payoutAccount = FundingPayoutAccountSnapshot(null, Bank.KAKAO_BANK, "synthetic", "측정"), now = now,
+                ),
+            )
+        }
+        val hash = BCryptPasswordEncoder().encode(PASSWORD)
+        fundings.forEach { funding ->
+            contributionRepository.saveAllAndFlush((0 until CONCURRENCY).map { index ->
+                Contribution(funding.id, null, "guest$index", 10_000L, ContributionStatus.AWAITING_TRANSFER, hash)
+            })
+        }
+
+        val concentrated = (0 until CONCURRENCY).map { index -> fundings.first().id to "guest$index" }
+        val distributed = fundings.mapIndexed { index, funding -> funding.id to "guest$index" }
+        measure(concentrated, "warmup-concentrated", 0)
+        measure(distributed, "warmup-distributed", 0)
+        repeat(ROUNDS) { round ->
+            val scenarios = if (round % 2 == 0) listOf("concentrated" to concentrated, "distributed" to distributed)
+            else listOf("distributed" to distributed, "concentrated" to concentrated)
+            scenarios.forEach { (name, requests) -> measure(requests, name, round + 1) }
+        }
+    }
+
+    private fun measure(requests: List<Pair<Long, String>>, scenario: String, round: Int) {
+        val before = lockMetrics()
+        val ready = CountDownLatch(requests.size)
+        val start = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(requests.size)
+        val roundStart: Long
+        val outcomes: List<Outcome>
+        try {
+            val tasks = requests.map { (fundingId, name) ->
+                executor.submit<Outcome> {
+                    ready.countDown()
+                    check(start.await(30, TimeUnit.SECONDS))
+                    val begin = System.nanoTime()
+                    val error = try {
+                        service.access(fundingId, AccessGuestContributionRequest(name, PASSWORD))
+                        null
+                    } catch (exception: Exception) {
+                        exception.javaClass.simpleName
+                    }
+                    Outcome((System.nanoTime() - begin) / 1_000_000.0, error)
+                }
+            }
+            check(ready.await(30, TimeUnit.SECONDS))
+            roundStart = System.nanoTime()
+            start.countDown()
+            outcomes = tasks.map { it.get(60, TimeUnit.SECONDS) }
+        } finally {
+            executor.shutdownNow()
+            executor.awaitTermination(5, TimeUnit.SECONDS)
+        }
+        val wallSeconds = (System.nanoTime() - roundStart) / 1_000_000_000.0
+        val after = lockMetrics()
+        val durations = outcomes.filter { it.error == null }.map { it.durationMs }
+        val errors = outcomes.mapNotNull { it.error }
+        if (durations.isEmpty()) {
+            error("모든 인증 요청 실패: scenario=$scenario round=$round errors=$errors")
+        }
+        val sorted = durations.sorted()
+        println("GUEST_AUTH_MEASUREMENT scenario=$scenario round=$round requests=${outcomes.size} errors=${errors.size} errorTypes=$errors " +
+            "throughputPerSecond=${durations.size / wallSeconds} p50Ms=${percentile(sorted, 0.50)} " +
+            "p95Ms=${percentile(sorted, 0.95)} p99Ms=${percentile(sorted, 0.99)} " +
+            "rowLockWaits=${after.first - before.first} rowLockTimeMs=${after.second - before.second} rawMs=$durations")
+        assertEquals(0, errors.size, "인증 실패가 있으면 성능 비교를 중단합니다: $errors")
+    }
+
+    private fun percentile(sorted: List<Double>, fraction: Double) = sorted[ceil(sorted.size * fraction).toInt() - 1]
+
+    private data class Outcome(val durationMs: Double, val error: String?)
+
+    private fun lockMetrics(): Pair<Long, Long> {
+        val values = jdbc.queryForList("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_row_lock_waits', 'Innodb_row_lock_time')")
+            .associate { it["Variable_name"].toString() to it["Value"].toString().toLong() }
+        return checkNotNull(values["Innodb_row_lock_waits"]) to checkNotNull(values["Innodb_row_lock_time"])
+    }
+
+    @TestConfiguration
+    class Config {
+        @Bean fun clock(): Clock = Clock.systemDefaultZone()
+    }
+
+    companion object {
+        private const val CONCURRENCY = 8
+        private const val ROUNDS = 3
+        private const val PASSWORD = "1234"
+        @Container @ServiceConnection @JvmStatic
+        val mysql: MySQLContainer = MySQLContainer("mysql:8.4")
+    }
+}
