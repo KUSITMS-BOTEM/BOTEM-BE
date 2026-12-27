@@ -5,6 +5,7 @@ import com.botem.domain.funding.entity.ContributionStatus
 import com.botem.domain.funding.repository.projection.FundingContributionSummary
 import com.botem.domain.funding.repository.projection.FundingContributionReadProjection
 import com.botem.domain.funding.repository.projection.FundingParticipantPreviewProjection
+import com.botem.domain.funding.repository.projection.GuestPasswordCandidate
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
@@ -80,6 +81,20 @@ interface ContributionRepository : JpaRepository<Contribution, Long> {
         participantName: String,
         status: ContributionStatus,
     ): List<Contribution>
+
+    // 잠금 전 BCrypt 검증에는 엔티티 대신 변경되지 않는 ID·해시만 읽는다.
+    @Query("""
+        SELECT c.id AS id, c.guestPasswordHash AS guestPasswordHash
+        FROM Contribution c
+        WHERE c.fundingId = :fundingId AND c.participantUserId IS NULL
+          AND c.participantName = :participantName AND c.status <> :status
+        ORDER BY c.id ASC
+    """)
+    fun findGuestPasswordCandidates(
+        @Param("fundingId") fundingId: Long,
+        @Param("participantName") participantName: String,
+        @Param("status") status: ContributionStatus,
+    ): List<GuestPasswordCandidate>
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query(

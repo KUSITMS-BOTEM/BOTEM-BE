@@ -27,9 +27,24 @@ class GuestContributionPasswordVerifier(
         if (matchingContribution == null) {
             if (candidates.isEmpty()) {
                 passwordEncoder.matches(suppliedPassword, DUMMY_PASSWORD_HASH)
-            } else {
-                candidates.forEach(::recordFailure)
             }
+        }
+        return finishAuthentication(matchingContribution?.id, candidates)
+    }
+
+    // DB 잠금 없이 계산만 수행한다. 성공·실패 이력은 잠금 후 finishAuthentication에서 처리한다.
+    fun matchCandidate(password: String, candidates: List<Pair<Long, String?>>): Long? {
+        if (candidates.isEmpty()) {
+            passwordEncoder.matches(password, DUMMY_PASSWORD_HASH)
+            return null
+        }
+        return candidates.firstOrNull { (_, hash) -> hash?.let { passwordEncoder.matches(password, it) } == true }?.first
+    }
+
+    fun finishAuthentication(matchedId: Long?, candidates: List<Contribution>): Contribution {
+        val matchingContribution = candidates.firstOrNull { it.id == matchedId }
+        if (matchingContribution == null) {
+            candidates.forEach(::recordFailure)
             throw BusinessException(FundingErrorCode.CONTRIBUTION_PASSWORD_MISMATCH)
         }
 

@@ -20,6 +20,7 @@ import com.botem.global.exception.CommonErrorCode
 import com.botem.global.file.FileUrlResolver
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.annotation.Isolation
 import java.time.Clock
 import java.time.LocalDateTime
 
@@ -36,17 +37,26 @@ class GuestContributionService(
 ) {
 
     // 인증 실패 횟수는 오류 응답을 반환해도 유지한다.
-    @Transactional(noRollbackFor = [BusinessException::class])
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = [BusinessException::class])
     fun access(
         fundingId: Long,
         request: AccessGuestContributionRequest,
     ): GuestContributionResponse {
         val participantName = normalizeParticipantName(request.participantName)
         validateGuestPassword(request.guestPassword)
+        val snapshot = contributionRepository.findGuestPasswordCandidates(fundingId, participantName, ContributionStatus.CANCELLED)
+            .map { it.id to it.guestPasswordHash }
+        val matchedId = passwordVerifier.matchCandidate(request.guestPassword, snapshot)
         lockFunding(fundingId)
 
-        val candidates = findGuestContributions(fundingId, participantName)
-        val contribution = passwordVerifier.authenticate(request.guestPassword, candidates)
+        val candidates = findGuestContributions(fundingId, participantName).sortedBy { it.id }
+        val currentSnapshot = candidates.map { it.id to it.guestPasswordHash }
+        // 취소·이름 변경·신규 참여가 겹치면 잠금 중 최신 후보로 다시 검증한다.
+        val contribution = if (snapshot == currentSnapshot) {
+            passwordVerifier.finishAuthentication(matchedId, candidates)
+        } else {
+            passwordVerifier.authenticate(request.guestPassword, candidates)
+        }
         val message = rollingPaperMessageRepository.findByContributionId(contribution.id)
         val issuedToken = accessTokenProvider.issue(fundingId, contribution.id)
 
