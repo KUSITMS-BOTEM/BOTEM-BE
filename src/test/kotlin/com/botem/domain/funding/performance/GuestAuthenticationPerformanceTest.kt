@@ -24,6 +24,9 @@ import java.time.LocalDateTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import javax.sql.DataSource
+import com.zaxxer.hikari.HikariDataSource
 import kotlin.math.ceil
 import kotlin.test.assertEquals
 import org.junit.jupiter.api.Tag
@@ -61,6 +64,7 @@ class GuestAuthenticationPerformanceTest {
     @Autowired private lateinit var fundingRepository: FundingRepository
     @Autowired private lateinit var contributionRepository: ContributionRepository
     @Autowired private lateinit var jdbc: JdbcTemplate
+    @Autowired private lateinit var dataSource: DataSource
     @MockitoBean private lateinit var tokenProvider: GuestContributionAccessTokenProvider
     @MockitoBean private lateinit var attachmentService: RollingPaperAttachmentService
     @MockitoBean private lateinit var fileUrlResolver: FileUrlResolver
@@ -71,7 +75,7 @@ class GuestAuthenticationPerformanceTest {
             .willReturn(IssuedGuestContributionAccessToken("synthetic-token", Instant.parse("2030-01-01T00:00:00Z")))
         val owner = userRepository.saveAndFlush(User(kakaoId = 361L, nickname = "측정용", profileImageUrl = null))
         val now = LocalDateTime.now()
-        val fundings = (0 until CONCURRENCY).map {
+        val fundings = (0..MAX_CONCURRENCY).map {
             fundingRepository.saveAndFlush(
                 Funding.createBirthday(
                     ownerId = owner.id, targetAmount = 100_000L, deadline = now.plusDays(3),
@@ -82,20 +86,24 @@ class GuestAuthenticationPerformanceTest {
             )
         }
         val hash = BCryptPasswordEncoder().encode(PASSWORD)
-        fundings.forEach { funding ->
-            contributionRepository.saveAllAndFlush((0 until CONCURRENCY).map { index ->
-                Contribution(funding.id, null, "guest$index", 10_000L, ContributionStatus.AWAITING_TRANSFER, hash)
-            })
-        }
+        contributionRepository.saveAllAndFlush((0 until MAX_CONCURRENCY).map { index ->
+            Contribution(fundings.first().id, null, "guest$index", 10_000L, ContributionStatus.AWAITING_TRANSFER, hash)
+        })
+        contributionRepository.saveAllAndFlush(fundings.drop(1).mapIndexed { index, funding ->
+            Contribution(funding.id, null, "guest$index", 10_000L, ContributionStatus.AWAITING_TRANSFER, hash)
+        })
 
-        val concentrated = (0 until CONCURRENCY).map { index -> fundings.first().id to "guest$index" }
-        val distributed = fundings.mapIndexed { index, funding -> funding.id to "guest$index" }
-        measure(concentrated, "warmup-concentrated", 0)
-        measure(distributed, "warmup-distributed", 0)
+        val concentrated = (0 until MAX_CONCURRENCY).map { index -> fundings.first().id to "guest$index" }
+        val distributed = fundings.drop(1).mapIndexed { index, funding -> funding.id to "guest$index" }
+        measure(concentrated.take(8), "warmup-concentrated", 0)
+        measure(distributed.take(8), "warmup-distributed", 0)
         repeat(ROUNDS) { round ->
-            val scenarios = if (round % 2 == 0) listOf("concentrated" to concentrated, "distributed" to distributed)
-            else listOf("distributed" to distributed, "concentrated" to concentrated)
-            scenarios.forEach { (name, requests) -> measure(requests, name, round + 1) }
+            val levels = if (round % 2 == 0) CONCURRENCY_LEVELS else CONCURRENCY_LEVELS.reversed()
+            levels.forEach { concurrency ->
+                val scenarios = if (round % 2 == 0) listOf("concentrated" to concentrated, "distributed" to distributed)
+                else listOf("distributed" to distributed, "concentrated" to concentrated)
+                scenarios.forEach { (name, requests) -> measure(requests.take(concurrency), name, round + 1) }
+            }
         }
     }
 
@@ -104,6 +112,10 @@ class GuestAuthenticationPerformanceTest {
         val ready = CountDownLatch(requests.size)
         val start = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(requests.size)
+        val pool = dataSource.unwrap(HikariDataSource::class.java).hikariPoolMXBean
+        val maxPending = AtomicInteger(0)
+        val maxActive = AtomicInteger(0)
+        val monitor = Executors.newSingleThreadScheduledExecutor()
         val roundStart: Long
         val outcomes: List<Outcome>
         try {
@@ -122,10 +134,15 @@ class GuestAuthenticationPerformanceTest {
                 }
             }
             check(ready.await(30, TimeUnit.SECONDS))
+            monitor.scheduleAtFixedRate({
+                maxPending.accumulateAndGet(pool.threadsAwaitingConnection, ::maxOf)
+                maxActive.accumulateAndGet(pool.activeConnections, ::maxOf)
+            }, 0, 10, TimeUnit.MILLISECONDS)
             roundStart = System.nanoTime()
             start.countDown()
             outcomes = tasks.map { it.get(60, TimeUnit.SECONDS) }
         } finally {
+            monitor.shutdownNow()
             executor.shutdownNow()
             executor.awaitTermination(5, TimeUnit.SECONDS)
         }
@@ -140,7 +157,8 @@ class GuestAuthenticationPerformanceTest {
         println("GUEST_AUTH_MEASUREMENT scenario=$scenario round=$round requests=${outcomes.size} errors=${errors.size} errorTypes=$errors " +
             "throughputPerSecond=${durations.size / wallSeconds} p50Ms=${percentile(sorted, 0.50)} " +
             "p95Ms=${percentile(sorted, 0.95)} p99Ms=${percentile(sorted, 0.99)} " +
-            "rowLockWaits=${after.first - before.first} rowLockTimeMs=${after.second - before.second} rawMs=$durations")
+            "rowLockWaits=${after.first - before.first} rowLockTimeMs=${after.second - before.second} " +
+            "poolMaxActive=${maxActive.get()} poolMaxPending=${maxPending.get()} rawMs=$durations")
         assertEquals(0, errors.size, "인증 실패가 있으면 성능 비교를 중단합니다: $errors")
     }
 
@@ -160,8 +178,9 @@ class GuestAuthenticationPerformanceTest {
     }
 
     companion object {
-        private const val CONCURRENCY = 8
-        private const val ROUNDS = 3
+        private val CONCURRENCY_LEVELS = listOf(8, 16, 32, 64, 100)
+        private const val MAX_CONCURRENCY = 100
+        private const val ROUNDS = 13
         private const val PASSWORD = "1234"
         @Container @ServiceConnection @JvmStatic
         val mysql: MySQLContainer = MySQLContainer("mysql:8.4")
