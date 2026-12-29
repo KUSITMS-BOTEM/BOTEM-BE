@@ -1,0 +1,242 @@
+--- a/src/main/kotlin/com/botem/domain/funding/service/GuestContributionService.kt
++++ b/src/main/kotlin/com/botem/domain/funding/service/GuestContributionService.kt
+@@ -20,7 +20,7 @@
+ import com.botem.global.file.FileUrlResolver
+ import org.springframework.stereotype.Service
+ import org.springframework.transaction.annotation.Transactional
+-import org.springframework.transaction.annotation.Isolation
++import org.springframework.transaction.annotation.Propagation
+ import java.time.Clock
+ import java.time.LocalDateTime
+ 
+@@ -31,41 +31,23 @@
+     private val rollingPaperMessageRepository: RollingPaperMessageRepository,
+     private val accessTokenProvider: GuestContributionAccessTokenProvider,
+     private val passwordVerifier: GuestContributionPasswordVerifier,
++    private val authenticationTransactions: GuestContributionAuthenticationTransactions,
+     private val rollingPaperAttachmentService: RollingPaperAttachmentService,
+     private val fileUrlResolver: FileUrlResolver,
+     private val clock: Clock,
+ ) {
+ 
+-    // 인증 실패 횟수는 오류 응답을 반환해도 유지한다.
+-    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = [BusinessException::class])
++    // 인증 자체의 트랜잭션을 BCrypt 전에 종료한다. 외부 트랜잭션이 있다면 일시 중단한다.
++    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+     fun access(
+         fundingId: Long,
+         request: AccessGuestContributionRequest,
+     ): GuestContributionResponse {
+         val participantName = normalizeParticipantName(request.participantName)
+         validateGuestPassword(request.guestPassword)
+-        val snapshot = contributionRepository.findGuestPasswordCandidates(fundingId, participantName, ContributionStatus.CANCELLED)
+-            .map { it.id to it.guestPasswordHash }
++        val snapshot = authenticationTransactions.readCandidates(fundingId, participantName)
+         val matchedId = passwordVerifier.matchCandidate(request.guestPassword, snapshot)
+-        lockFunding(fundingId)
+-
+-        val candidates = findGuestContributions(fundingId, participantName).sortedBy { it.id }
+-        val currentSnapshot = candidates.map { it.id to it.guestPasswordHash }
+-        // 취소·이름 변경·신규 참여가 겹치면 잠금 중 최신 후보로 다시 검증한다.
+-        val contribution = if (snapshot == currentSnapshot) {
+-            passwordVerifier.finishAuthentication(matchedId, candidates)
+-        } else {
+-            passwordVerifier.authenticate(request.guestPassword, candidates)
+-        }
+-        val message = rollingPaperMessageRepository.findByContributionId(contribution.id)
+-        val issuedToken = accessTokenProvider.issue(fundingId, contribution.id)
+-
+-        return GuestContributionResponse.of(
+-            contribution = contribution,
+-            rollingPaperMessage = message,
+-            accessToken = issuedToken.token,
+-            accessTokenExpiresAt = issuedToken.expiresAt,
+-        )
++        return authenticationTransactions.finish(fundingId, participantName, request.guestPassword, snapshot, matchedId)
+     }
+ 
+     @Transactional
+@@ -188,17 +170,6 @@
+         }
+     }
+ 
+-    private fun findGuestContributions(
+-        fundingId: Long,
+-        participantName: String,
+-    ): List<Contribution> =
+-        contributionRepository
+-            .findAllByFundingIdAndParticipantUserIdIsNullAndParticipantNameAndStatusNot(
+-                fundingId,
+-                participantName,
+-                ContributionStatus.CANCELLED,
+-            )
+-
+     private fun normalizeParticipantName(participantName: String): String {
+         val normalized = participantName.trim { it.isWhitespace() || Character.isSpaceChar(it) }
+         if (normalized.isEmpty() || normalized.length > MAX_PARTICIPANT_NAME_LENGTH) {
+--- a/src/test/kotlin/com/botem/domain/funding/service/GuestAuthenticationMySqlConcurrencyTest.kt
++++ b/src/test/kotlin/com/botem/domain/funding/service/GuestAuthenticationMySqlConcurrencyTest.kt
+@@ -23,9 +23,13 @@
+ import java.util.concurrent.CountDownLatch
+ import java.util.concurrent.Executors
+ import java.util.concurrent.TimeUnit
++import javax.sql.DataSource
++import com.zaxxer.hikari.HikariDataSource
+ import kotlin.test.assertEquals
++import kotlin.test.assertFalse
+ import kotlin.test.assertNotNull
+ import kotlin.test.assertNull
++import kotlin.test.assertTrue
+ import org.junit.jupiter.api.BeforeEach
+ import org.junit.jupiter.api.Tag
+ import org.junit.jupiter.api.Test
+@@ -49,6 +53,7 @@
+ import org.springframework.transaction.annotation.Propagation
+ import org.springframework.transaction.annotation.Transactional
+ import org.springframework.transaction.support.TransactionTemplate
++import org.springframework.transaction.support.TransactionSynchronizationManager
+ import org.testcontainers.junit.jupiter.Container
+ import org.testcontainers.junit.jupiter.Testcontainers
+ import org.testcontainers.mysql.MySQLContainer
+@@ -59,7 +64,7 @@
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+ @Testcontainers(disabledWithoutDocker = true)
+-@Import(JpaAuditingConfig::class, GuestContributionService::class, GuestContributionPasswordVerifier::class, GuestAuthenticationMySqlConcurrencyTest.Config::class)
++@Import(JpaAuditingConfig::class, GuestContributionService::class, GuestContributionPasswordVerifier::class, GuestContributionAuthenticationTransactions::class, GuestAuthenticationMySqlConcurrencyTest.Config::class)
+ @TestPropertySource(properties = ["spring.flyway.enabled=true", "spring.jpa.hibernate.ddl-auto=validate", "spring.datasource.driver-class-name=", "spring.datasource.hikari.maximum-pool-size=12"])
+ class GuestAuthenticationMySqlConcurrencyTest {
+     @Autowired private lateinit var service: GuestContributionService
+@@ -69,6 +74,7 @@
+     @Autowired private lateinit var attempts: GuestContributionAccessAttemptRepository
+     @Autowired private lateinit var jdbc: JdbcTemplate
+     @Autowired private lateinit var transactions: TransactionTemplate
++    @Autowired private lateinit var dataSource: DataSource
+     @MockitoBean private lateinit var tokens: GuestContributionAccessTokenProvider
+     @MockitoBean private lateinit var attachments: RollingPaperAttachmentService
+     @MockitoBean private lateinit var fileUrlResolver: FileUrlResolver
+@@ -92,6 +98,37 @@
+         given(tokens.issue(anyLong(), anyLong()))
+             .willReturn(IssuedGuestContributionAccessToken(TOKEN, Instant.parse("2030-01-01T00:00:00Z")))
+         given(tokens.parse(TOKEN)).willReturn(GuestContributionAccessPrincipal(funding.id, contribution.id))
++    }
++
++    @Test
++    fun `일반 인증의 비밀번호 검증 중에는 조회 커넥션을 반환한다`() {
++        var observed = false
++        doAnswer { invocation ->
++            assertFalse(TransactionSynchronizationManager.isActualTransactionActive())
++            assertEquals(0, dataSource.unwrap(HikariDataSource::class.java).hikariPoolMXBean.activeConnections)
++            observed = true
++            invocation.callRealMethod()
++        }.`when`(verifier).matchCandidate(anyString(), anyList())
++
++        service.access(funding.id, AccessGuestContributionRequest(NAME, PASSWORD))
++        assertTrue(observed)
++    }
++
++    @Test
++    fun `호출자 트랜잭션이 있어도 비밀번호 검증은 트랜잭션 밖에서 실행된다`() {
++        var observed = false
++        doAnswer { invocation ->
++            assertFalse(TransactionSynchronizationManager.isActualTransactionActive())
++            observed = true
++            invocation.callRealMethod()
++        }.`when`(verifier).matchCandidate(anyString(), anyList())
++
++        transactions.executeWithoutResult {
++            assertTrue(TransactionSynchronizationManager.isActualTransactionActive())
++            service.access(funding.id, AccessGuestContributionRequest(NAME, PASSWORD))
++            assertTrue(TransactionSynchronizationManager.isActualTransactionActive())
++        }
++        assertTrue(observed)
+     }
+ 
+     @Test
+--- a/src/test/kotlin/com/botem/domain/funding/service/GuestContributionServiceTest.kt
++++ b/src/test/kotlin/com/botem/domain/funding/service/GuestContributionServiceTest.kt
+@@ -55,6 +55,9 @@
+         rollingPaperMessageRepository = rollingPaperMessageRepository,
+         accessTokenProvider = accessTokenProvider,
+         passwordVerifier = passwordVerifier,
++        authenticationTransactions = GuestContributionAuthenticationTransactions(
++            fundingRepository, contributionRepository, rollingPaperMessageRepository, accessTokenProvider, passwordVerifier,
++        ),
+         rollingPaperAttachmentService = rollingPaperAttachmentService,
+         fileUrlResolver = FileUrlResolver(
+             s3Properties = S3Properties(bucket = "botem-test", region = "ap-northeast-2"),
+--- /dev/null
++++ b/src/main/kotlin/com/botem/domain/funding/service/GuestContributionAuthenticationTransactions.kt
+@@ -0,0 +1,53 @@
++package com.botem.domain.funding.service
++
++import com.botem.domain.funding.dto.response.GuestContributionResponse
++import com.botem.domain.funding.entity.ContributionStatus
++import com.botem.domain.funding.entity.FundingStatus
++import com.botem.domain.funding.exception.FundingErrorCode
++import com.botem.domain.funding.repository.ContributionRepository
++import com.botem.domain.funding.repository.FundingRepository
++import com.botem.domain.funding.repository.RollingPaperMessageRepository
++import com.botem.global.exception.BusinessException
++import org.springframework.stereotype.Service
++import org.springframework.transaction.annotation.Transactional
++
++@Service
++class GuestContributionAuthenticationTransactions(
++    private val fundingRepository: FundingRepository,
++    private val contributionRepository: ContributionRepository,
++    private val rollingPaperMessageRepository: RollingPaperMessageRepository,
++    private val accessTokenProvider: GuestContributionAccessTokenProvider,
++    private val passwordVerifier: GuestContributionPasswordVerifier,
++) {
++    @Transactional(readOnly = true)
++    fun readCandidates(fundingId: Long, participantName: String): List<Pair<Long, String?>> =
++        contributionRepository.findGuestPasswordCandidates(fundingId, participantName, ContributionStatus.CANCELLED)
++            .map { it.id to it.guestPasswordHash }
++
++    // 실패 횟수는 인증 오류를 반환하더라도 커밋해야 한다.
++    @Transactional(noRollbackFor = [BusinessException::class])
++    fun finish(
++        fundingId: Long,
++        participantName: String,
++        password: String,
++        snapshot: List<Pair<Long, String?>>,
++        matchedId: Long?,
++    ): GuestContributionResponse {
++        fundingRepository.findByIdForUpdate(fundingId)
++            ?.takeIf { it.status != FundingStatus.CANCELLED }
++            ?: throw BusinessException(FundingErrorCode.FUNDING_NOT_FOUND)
++        val candidates = contributionRepository
++            .findAllByFundingIdAndParticipantUserIdIsNullAndParticipantNameAndStatusNot(
++                fundingId, participantName, ContributionStatus.CANCELLED,
++            ).sortedBy { it.id }
++        // 조회와 검증 사이에 후보가 변경되면 잠금 아래에서 최신 상태로 다시 검증한다.
++        val contribution = if (snapshot == candidates.map { it.id to it.guestPasswordHash }) {
++            passwordVerifier.finishAuthentication(matchedId, candidates)
++        } else {
++            passwordVerifier.authenticate(password, candidates)
++        }
++        val message = rollingPaperMessageRepository.findByContributionId(contribution.id)
++        val issuedToken = accessTokenProvider.issue(fundingId, contribution.id)
++        return GuestContributionResponse.of(contribution, message, issuedToken.token, issuedToken.expiresAt)
++    }
++}
+--- a/src/test/kotlin/com/botem/domain/funding/performance/GuestAuthenticationPerformanceTest.kt
++++ b/src/test/kotlin/com/botem/domain/funding/performance/GuestAuthenticationPerformanceTest.kt
+@@ -10,6 +10,7 @@
+ import com.botem.domain.funding.repository.ContributionRepository
+ import com.botem.domain.funding.repository.FundingRepository
+ import com.botem.domain.funding.service.GuestContributionAccessTokenProvider
++import com.botem.domain.funding.service.GuestContributionAuthenticationTransactions
+ import com.botem.domain.funding.service.GuestContributionPasswordVerifier
+ import com.botem.domain.funding.service.GuestContributionService
+ import com.botem.domain.funding.service.IssuedGuestContributionAccessToken
+@@ -60,7 +61,7 @@
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+ @Testcontainers(disabledWithoutDocker = true)
+-@Import(JpaAuditingConfig::class, GuestContributionService::class, GuestContributionPasswordVerifier::class, GuestAuthenticationPerformanceTest.Config::class)
++@Import(JpaAuditingConfig::class, GuestContributionService::class, GuestContributionPasswordVerifier::class, GuestContributionAuthenticationTransactions::class, GuestAuthenticationPerformanceTest.Config::class)
+ @TestPropertySource(properties = ["spring.flyway.enabled=true", "spring.jpa.hibernate.ddl-auto=validate", "spring.datasource.driver-class-name=", "spring.datasource.hikari.maximum-pool-size=12"])
+ class GuestAuthenticationPerformanceTest {
+     @Autowired private lateinit var service: GuestContributionService

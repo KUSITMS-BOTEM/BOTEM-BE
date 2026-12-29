@@ -16,6 +16,7 @@ import com.botem.domain.funding.exception.FundingErrorCode
 import com.botem.domain.funding.repository.ContributionRepository
 import com.botem.domain.funding.repository.FundingRepository
 import com.botem.domain.funding.repository.RollingPaperMessageRepository
+import com.botem.domain.funding.repository.projection.GuestPasswordCandidate
 import com.botem.global.exception.BusinessException
 import com.botem.global.exception.CommonErrorCode
 import com.botem.global.file.FileUrlResolver
@@ -99,7 +100,8 @@ class GuestContributionServiceTest {
     fun `존재하지 않는 이름도 비밀번호 불일치와 같은 오류를 반환한다`() {
         givenFunding()
         givenGuestContributions("없는 이름", emptyList())
-        given(passwordVerifier.authenticate("1234", emptyList()))
+        given(passwordVerifier.matchCandidate("1234", emptyList())).willReturn(null)
+        given(passwordVerifier.finishAuthentication(null, emptyList()))
             .willThrow(BusinessException(FundingErrorCode.CONTRIBUTION_PASSWORD_MISMATCH))
 
         assertError(FundingErrorCode.CONTRIBUTION_PASSWORD_MISMATCH) {
@@ -121,6 +123,31 @@ class GuestContributionServiceTest {
 
         assertNull(response.message)
         assertNull(response.paperTemplateCode)
+    }
+
+    @Test
+    fun `잠금 대기 중 인증 후보가 바뀌면 잠금 후 현재 후보로 다시 검증한다`() {
+        val contribution = contribution()
+        val oldCandidate = mock(GuestPasswordCandidate::class.java)
+        given(oldCandidate.id).willReturn(OTHER_CONTRIBUTION_ID)
+        given(oldCandidate.guestPasswordHash).willReturn("old-hash")
+        given(contributionRepository.findGuestPasswordCandidates(FUNDING_ID, "민지", ContributionStatus.CANCELLED))
+            .willReturn(listOf(oldCandidate))
+        given(passwordVerifier.matchCandidate("1234", listOf(OTHER_CONTRIBUTION_ID to "old-hash")))
+            .willReturn(OTHER_CONTRIBUTION_ID)
+        givenFunding()
+        givenGuestContributions("민지", listOf(contribution))
+        given(passwordVerifier.authenticate("1234", listOf(contribution))).willReturn(contribution)
+        given(accessTokenProvider.issue(FUNDING_ID, CONTRIBUTION_ID))
+            .willReturn(IssuedGuestContributionAccessToken(ACCESS_TOKEN, TOKEN_EXPIRES_AT))
+
+        service.access(FUNDING_ID, AccessGuestContributionRequest("민지", "1234"))
+
+        val order = inOrder(passwordVerifier, fundingRepository)
+        order.verify(passwordVerifier).matchCandidate("1234", listOf(OTHER_CONTRIBUTION_ID to "old-hash"))
+        order.verify(fundingRepository).findByIdForUpdate(FUNDING_ID)
+        order.verify(passwordVerifier).authenticate("1234", listOf(contribution))
+        verify(passwordVerifier, never()).finishAuthentication(OTHER_CONTRIBUTION_ID, listOf(contribution))
     }
 
     @Test

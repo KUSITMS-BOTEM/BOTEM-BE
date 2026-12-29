@@ -1,0 +1,36 @@
+{
+  "source": "dev EC2 nginx access logs; GET/POST paths classified in memory, no IP or share key retained",
+  "start_utc": "2026-12-22T03:43:00+00:00",
+  "end_exclusive_utc": "2026-12-29T03:43:00+00:00",
+  "window_minutes": 10080,
+  "files_examined": 15,
+  "lines_scanned_all_retained_files": 10639,
+  "get_post_lines_parsed_all_retained_files": 9018,
+  "parsed_get_post_requests_in_window_all_paths": 3714,
+  "guest_auth": {
+    "total_requests": 1,
+    "nonzero_minutes": 1,
+    "mean_per_minute": 0.0001,
+    "p95_per_minute_including_zero": 0,
+    "p99_per_minute_including_zero": 0,
+    "max_per_minute": 1,
+    "max_per_second": 1,
+    "statuses": { "200": 1 }
+  },
+  "public_funding_detail": {
+    "total_requests": 41,
+    "nonzero_minutes": 27,
+    "mean_per_minute": 0.0041,
+    "p95_per_minute_including_zero": 0,
+    "p99_per_minute_including_zero": 0,
+    "max_per_minute": 3,
+    "max_per_second": 2,
+    "statuses": { "200": 20, "404": 20, "499": 1 }
+  },
+  "limitations": [
+    "Access logs on one dev EC2 only; log completeness, upstream traffic and caching are not independently verified.",
+    "GET and POST request lines parsed; test traffic, crawlers, retries and failed responses may be included.",
+    "The busiest minute for each endpoint was calculated independently and need not be the same minute.",
+    "The very small guest-auth sample does not establish a representative user arrival rate."
+  ]
+}

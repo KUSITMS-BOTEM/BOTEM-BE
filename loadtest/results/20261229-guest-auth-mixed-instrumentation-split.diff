@@ -1,0 +1,227 @@
+--- a/src/main/kotlin/com/botem/domain/funding/service/GuestContributionService.kt
++++ b/src/main/kotlin/com/botem/domain/funding/service/GuestContributionService.kt
+@@ -45,9 +45,9 @@
+     ): GuestContributionResponse {
+         val participantName = normalizeParticipantName(request.participantName)
+         validateGuestPassword(request.guestPassword)
+-        val snapshot = authenticationTransactions.readCandidates(fundingId, participantName)
+-        val matchedId = passwordVerifier.matchCandidate(request.guestPassword, snapshot)
+-        return authenticationTransactions.finish(fundingId, participantName, request.guestPassword, snapshot, matchedId)
++        val snapshot = PhaseProbe.time("snapshot") { authenticationTransactions.readCandidates(fundingId, participantName) }
++        val matchedId = PhaseProbe.time("match") { passwordVerifier.matchCandidate(request.guestPassword, snapshot) }
++        return PhaseProbe.time("finish") { authenticationTransactions.finish(fundingId, participantName, request.guestPassword, snapshot, matchedId) }
+     }
+ 
+     @Transactional
+--- a/src/main/kotlin/com/botem/domain/funding/service/GuestContributionAuthenticationTransactions.kt
++++ b/src/main/kotlin/com/botem/domain/funding/service/GuestContributionAuthenticationTransactions.kt
+@@ -33,13 +33,14 @@
+         snapshot: List<Pair<Long, String?>>,
+         matchedId: Long?,
+     ): GuestContributionResponse {
+-        fundingRepository.findByIdForUpdate(fundingId)
++        PhaseProbe.time("lock") { fundingRepository.findByIdForUpdate(fundingId)
+             ?.takeIf { it.status != FundingStatus.CANCELLED }
+-            ?: throw BusinessException(FundingErrorCode.FUNDING_NOT_FOUND)
+-        val candidates = contributionRepository
++            ?: throw BusinessException(FundingErrorCode.FUNDING_NOT_FOUND) }
++        PhaseProbe.timestamp("lockAcquired")
++        val candidates = PhaseProbe.time("candidates") { contributionRepository
+             .findAllByFundingIdAndParticipantUserIdIsNullAndParticipantNameAndStatusNot(
+                 fundingId, participantName, ContributionStatus.CANCELLED,
+-            ).sortedBy { it.id }
++            ).sortedBy { it.id } }
+         // 조회와 검증 사이에 후보가 변경되면 잠금 아래에서 최신 상태로 다시 검증한다.
+         val contribution = if (snapshot == candidates.map { it.id to it.guestPasswordHash }) {
+             passwordVerifier.finishAuthentication(matchedId, candidates)
+--- a/src/test/kotlin/com/botem/domain/funding/performance/GuestAuthenticationPerformanceTest.kt
++++ b/src/test/kotlin/com/botem/domain/funding/performance/GuestAuthenticationPerformanceTest.kt
+@@ -12,6 +12,7 @@
+ import com.botem.domain.funding.service.GuestContributionAccessTokenProvider
+ import com.botem.domain.funding.service.GuestContributionAuthenticationTransactions
+ import com.botem.domain.funding.service.GuestContributionPasswordVerifier
++import com.botem.domain.funding.service.PhaseProbe
+ import com.botem.domain.funding.service.GuestContributionService
+ import com.botem.domain.funding.service.IssuedGuestContributionAccessToken
+ import com.botem.domain.funding.service.RollingPaperAttachmentService
+@@ -25,6 +26,8 @@
+ import java.util.concurrent.CountDownLatch
+ import java.util.concurrent.Executors
+ import java.util.concurrent.TimeUnit
++import java.util.concurrent.atomic.AtomicBoolean
++import java.util.Collections
+ import java.util.concurrent.atomic.AtomicInteger
+ import java.util.concurrent.atomic.AtomicLong
+ import java.util.concurrent.Semaphore
+@@ -77,11 +80,7 @@
+ 
+     @Test
+     fun `동일 펀딩 집중과 펀딩 분산의 비회원 인증 성능을 측정한다`() {
+-        // 이 제한은 성능 실험 전용이며 실제 인증 정책을 바꾸지 않는다.
+-        val limit = System.getenv("GUEST_BCRYPT_LIMIT")?.let { value ->
+-            value.toInt().also { require(it > 0) { "GUEST_BCRYPT_LIMIT은 1 이상이어야 합니다." } }
+-        }
+-        val measuredEncoder = MeasuredEncoder(limit)
++        val measuredEncoder = MeasuredEncoder(System.getenv("GUEST_BCRYPT_LIMIT")?.toIntOrNull())
+         ReflectionTestUtils.setField(verifier, "passwordEncoder", measuredEncoder)
+         given(tokenProvider.issue(anyLong(), anyLong()))
+             .willReturn(IssuedGuestContributionAccessToken("synthetic-token", Instant.parse("2030-01-01T00:00:00Z")))
+@@ -107,6 +106,7 @@
+ 
+         val concentrated = (0 until MAX_CONCURRENCY).map { index -> fundings.first().id to "guest$index" }
+         val distributed = fundings.drop(1).mapIndexed { index, funding -> funding.id to "guest$index" }
++        dataSource.unwrap(HikariDataSource::class.java).metricsTrackerFactory = com.zaxxer.hikari.metrics.MetricsTrackerFactory { _, _ -> object : com.zaxxer.hikari.metrics.IMetricsTracker { override fun recordConnectionAcquiredNanos(elapsedAcquiredNanos: Long) { PhaseProbe.acquisition(elapsedAcquiredNanos) }; override fun recordConnectionUsageMillis(elapsedBorrowedMillis: Long) { PhaseProbe.record("poolHeld", elapsedBorrowedMillis * 1_000_000) } } }
+         measure(concentrated.take(8), "warmup-concentrated", 0, measuredEncoder)
+         measure(distributed.take(8), "warmup-distributed", 0, measuredEncoder)
+         repeat(ROUNDS) { round ->
+@@ -130,13 +130,32 @@
+         val maxPending = AtomicInteger(0)
+         val maxActive = AtomicInteger(0)
+         val monitor = Executors.newSingleThreadScheduledExecutor()
++        val readRunning = AtomicBoolean(true)
++        val readDurations = Collections.synchronizedList(mutableListOf<Double>())
++        val readErrors = AtomicInteger()
++        val readExecutor = Executors.newFixedThreadPool(4)
++        val readers = (1..4).map {
++            readExecutor.submit {
++                start.await(30, TimeUnit.SECONDS)
++                while (readRunning.get()) {
++                    val readBegin = System.nanoTime()
++                    try { jdbc.queryForObject("SELECT COUNT(*) FROM users", Long::class.java) }
++                    catch (e: Exception) { readErrors.incrementAndGet() }
++                    readDurations.add((System.nanoTime() - readBegin) / 1_000_000.0)
++                    if (readRunning.get()) Thread.sleep(25)
++                }
++            }
++        }
+         val roundStart: Long
+         val outcomes: List<Outcome>
++        var authEnd = 0L
++        var executionFailure: Throwable? = null
+         try {
+             val tasks = requests.map { (fundingId, name) ->
+                 executor.submit<Outcome> {
+                     ready.countDown()
+                     check(start.await(30, TimeUnit.SECONDS))
++                    PhaseProbe.reset()
+                     val begin = System.nanoTime()
+                     val error = try {
+                         service.access(fundingId, AccessGuestContributionRequest(name, PASSWORD))
+@@ -144,7 +163,11 @@
+                     } catch (exception: Exception) {
+                         exception.javaClass.simpleName
+                     }
+-                    Outcome((System.nanoTime() - begin) / 1_000_000.0, error)
++                    val end = System.nanoTime()
++                    val phases = PhaseProbe.snapshot().toMutableMap()
++                    phases["lockAcquired"]?.let { phases["lockHeldUntilReturn"] = end - it }
++                    phases.remove("lockAcquired")
++                    Outcome((end - begin) / 1_000_000.0, error, phases)
+                 }
+             }
+             check(ready.await(30, TimeUnit.SECONDS))
+@@ -155,12 +178,32 @@
+             roundStart = System.nanoTime()
+             start.countDown()
+             outcomes = tasks.map { it.get(60, TimeUnit.SECONDS) }
++            authEnd = System.nanoTime()
++        } catch (failure: Throwable) {
++            executionFailure = failure
++            throw failure
+         } finally {
+-            monitor.shutdownNow()
+-            executor.shutdownNow()
+-            executor.awaitTermination(5, TimeUnit.SECONDS)
+-        }
+-        val wallSeconds = (System.nanoTime() - roundStart) / 1_000_000_000.0
++            readRunning.set(false)
++            start.countDown()
++            try {
++                readers.forEach { it.get(30, TimeUnit.SECONDS) }
++            } catch (cleanupFailure: Throwable) {
++                if (cleanupFailure is InterruptedException) Thread.currentThread().interrupt()
++                if (executionFailure != null) executionFailure.addSuppressed(cleanupFailure) else throw cleanupFailure
++            } finally {
++                readers.filterNot { it.isDone }.forEach { it.cancel(true) }
++                readExecutor.shutdownNow()
++                monitor.shutdownNow()
++                executor.shutdownNow()
++            }
++        }
++        val sortedReads = readDurations.sorted()
++        if (round > 0) {
++            check(sortedReads.isNotEmpty())
++            check(readErrors.get() == 0) { "혼합 조회 오류: ${readErrors.get()}" }
++            println("MIXED_READ scenario=$scenario round=$round requests=${requests.size} count=${sortedReads.size} errors=${readErrors.get()} p50Ms=${percentile(sortedReads, 0.50)} p95Ms=${percentile(sortedReads, 0.95)} rawMs=$sortedReads")
++        }
++        val wallSeconds = (authEnd - roundStart) / 1_000_000_000.0
+         val after = lockMetrics()
+         val durations = outcomes.filter { it.error == null }.map { it.durationMs }
+         val errors = outcomes.mapNotNull { it.error }
+@@ -178,6 +221,10 @@
+             "calls=${encoder.calls.get()} peakActive=${encoder.peak.get()} cpuSupported=${encoder.cpuSupported} " +
+             "bcryptThreadCpuMs=${encoder.threadCpu.get() / 1_000_000.0} bcryptWallSumMs=${encoder.wall.get() / 1_000_000.0} " +
+             "gateWaitSumMs=${encoder.wait.get() / 1_000_000.0} jvmCpuMs=${(cpuAfter - cpuBefore) / 1_000_000.0}")
++        if (round > 0) outcomes.forEachIndexed { index, outcome ->
++            val phaseValues = outcome.phases.toSortedMap().entries.joinToString(",") { "${it.key}:${it.value / 1_000_000.0}" }
++            println("PHASE_RAW scenario=$scenario round=$round requests=${requests.size} request=$index totalMs=${outcome.durationMs} phases=$phaseValues")
++        }
+         assertEquals(0, errors.size, "인증 실패가 있으면 성능 비교를 중단합니다: $errors")
+     }
+ 
+@@ -196,14 +243,18 @@
+         override fun matchesNonNull(rawPassword: String, encodedPassword: String): Boolean {
+             val waitStart = System.nanoTime()
+             semaphore?.acquire()
+-            wait.addAndGet(System.nanoTime() - waitStart)
++            val waited = System.nanoTime() - waitStart
++            wait.addAndGet(waited)
++            PhaseProbe.record("gateWait", waited)
+             val nowActive = active.incrementAndGet()
+             peak.accumulateAndGet(nowActive, ::maxOf)
+             val start = System.nanoTime()
+             val cpu = if (cpuSupported) threadBean.currentThreadCpuTime else 0L
+             try { return super.matchesNonNull(rawPassword, encodedPassword) } finally {
+                 if (cpuSupported) threadCpu.addAndGet(threadBean.currentThreadCpuTime - cpu)
+-                wall.addAndGet(System.nanoTime() - start)
++                val elapsed = System.nanoTime() - start
++                wall.addAndGet(elapsed)
++                PhaseProbe.record("bcrypt", elapsed)
+                 calls.incrementAndGet()
+                 active.decrementAndGet()
+                 semaphore?.release()
+@@ -213,7 +264,7 @@
+ 
+     private fun percentile(sorted: List<Double>, fraction: Double) = sorted[ceil(sorted.size * fraction).toInt() - 1]
+ 
+-    private data class Outcome(val durationMs: Double, val error: String?)
++    private data class Outcome(val durationMs: Double, val error: String?, val phases: Map<String, Long>)
+ 
+     private fun lockMetrics(): Pair<Long, Long> {
+         val values = jdbc.queryForList("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_row_lock_waits', 'Innodb_row_lock_time')")
+@@ -227,9 +278,9 @@
+     }
+ 
+     companion object {
+-        private val CONCURRENCY_LEVELS = listOf(8, 16, 32, 64, 100)
++        private val CONCURRENCY_LEVELS = listOf(100)
+         private const val MAX_CONCURRENCY = 100
+-        private const val ROUNDS = 13
++        private const val ROUNDS = 3
+         private const val PASSWORD = "1234"
+         @Container @ServiceConnection @JvmStatic
+         val mysql: MySQLContainer = MySQLContainer("mysql:8.4")
+--- /dev/null
++++ b/src/main/kotlin/com/botem/domain/funding/service/PhaseProbe.kt
+@@ -0,0 +1,11 @@
++package com.botem.domain.funding.service
++object PhaseProbe {
++    private val values = ThreadLocal.withInitial { linkedMapOf<String, Long>() }
++    private val phase = ThreadLocal.withInitial { "proxy" }
++    fun reset() { values.get().clear(); phase.set("proxy") }
++    fun record(name: String, nanos: Long) { values.get()[name] = (values.get()[name] ?: 0L) + nanos }
++    fun acquisition(nanos: Long) { record("pool_" + phase.get(), nanos) }
++    fun timestamp(name: String) { values.get()[name] = System.nanoTime() }
++    fun snapshot(): Map<String, Long> = values.get().toMap()
++    fun <T> time(name: String, f: () -> T): T { val prev = phase.get(); phase.set(name); val start = System.nanoTime(); try { return f() } finally { record(name, System.nanoTime() - start); phase.set(prev) } }
++}
