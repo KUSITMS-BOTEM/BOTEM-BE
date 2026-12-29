@@ -221,3 +221,22 @@
 +        return GuestContributionResponse.of(contribution, message, issuedToken.token, issuedToken.expiresAt)
 +    }
 +}
+--- a/src/test/kotlin/com/botem/domain/funding/performance/GuestAuthenticationPerformanceTest.kt
++++ b/src/test/kotlin/com/botem/domain/funding/performance/GuestAuthenticationPerformanceTest.kt
+@@ -10,6 +10,7 @@
+ import com.botem.domain.funding.repository.ContributionRepository
+ import com.botem.domain.funding.repository.FundingRepository
+ import com.botem.domain.funding.service.GuestContributionAccessTokenProvider
++import com.botem.domain.funding.service.GuestContributionAuthenticationTransactions
+ import com.botem.domain.funding.service.GuestContributionPasswordVerifier
+ import com.botem.domain.funding.service.GuestContributionService
+ import com.botem.domain.funding.service.IssuedGuestContributionAccessToken
+@@ -60,7 +61,7 @@
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+ @Testcontainers(disabledWithoutDocker = true)
+-@Import(JpaAuditingConfig::class, GuestContributionService::class, GuestContributionPasswordVerifier::class, GuestAuthenticationPerformanceTest.Config::class)
++@Import(JpaAuditingConfig::class, GuestContributionService::class, GuestContributionPasswordVerifier::class, GuestContributionAuthenticationTransactions::class, GuestAuthenticationPerformanceTest.Config::class)
+ @TestPropertySource(properties = ["spring.flyway.enabled=true", "spring.jpa.hibernate.ddl-auto=validate", "spring.datasource.driver-class-name=", "spring.datasource.hikari.maximum-pool-size=12"])
+ class GuestAuthenticationPerformanceTest {
+     @Autowired private lateinit var service: GuestContributionService

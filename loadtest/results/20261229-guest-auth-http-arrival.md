@@ -61,4 +61,12 @@ dev EC2 한 대의 Nginx 접근 로그에서 2026-12-22 03:43부터 2026-12-29 0
 
 [개인 식별 정보 없는 요청별 측정 원본](20261229-guest-auth-http-arrival.json)에는 시각과 지연 값, 각 회차 메타데이터가 포함되고 URL·요청 본문·토큰은 없다. [k6 시나리오](../k6/guest-auth-http-arrival.js), [HTTP 테스트](../../src/test/kotlin/com/botem/domain/funding/performance/GuestAuthenticationHttpPerformanceTest.kt), [원본 집계 코드](../dev/summarize-guest-auth-http.py)로 재현할 수 있다. 결과 파일에는 낮은 부하의 소수 표본도 보존했지만 통계적 백분위로 사용하지 않는다.
 
-현재 작업본 실행 예: `GUEST_HTTP_ENABLED=true GUEST_HTTP_OUTPUT_DIR=/tmp/botem-guest-http ./gradlew performanceTest --tests 'com.botem.domain.funding.performance.GuestAuthenticationHttpPerformanceTest' --rerun`. 저부하는 `GUEST_HTTP_OBSERVED_PEAK=true`, 테스트용 제한은 `GUEST_BCRYPT_LIMIT=12`를 추가한다. 기존 버전을 비교하려면 `b31dd68`의 별도 임시 체크아웃에 동일 테스트·k6 시나리오를 복사한다. 출발 설정과 결과 보관 경로를 확인하고 실험은 로컬에서만 수행한다.
+기존 개선안 실행 예시는 아래와 같다. 프로필별 출력 파일명이 고정돼 있으므로 회차마다 새 디렉터리를 사용한다.
+
+```bash
+run_dir="$(mktemp -d "${TMPDIR:-/tmp}/botem-guest-http.XXXXXX")"
+GUEST_HTTP_ENABLED=true GUEST_HTTP_OUTPUT_DIR="$run_dir" \
+  ./gradlew performanceTest --tests 'com.botem.domain.funding.performance.GuestAuthenticationHttpPerformanceTest' --rerun
+```
+
+저부하는 `GUEST_HTTP_OBSERVED_PEAK=true`를 추가한다. 분리·제한 실험은 `b31dd68`의 별도 임시 체크아웃에서 [분리 후보 diff](20261229-guest-auth-transaction-split-candidate.diff)를 적용하고 동일한 HTTP 테스트·k6 시나리오를 준비한 뒤, 위 명령에 `GUEST_BCRYPT_LIMIT=12`를 추가한다. diff를 적용하지 않은 현재 작업본에 제한만 추가하면 단일 트랜잭션·제한 방식이므로 기록된 분리·제한 방식과 다르다. 실험은 로컬에서만 수행한다.

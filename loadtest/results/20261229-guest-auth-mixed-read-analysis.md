@@ -44,3 +44,5 @@
 - 후속 실험에서는 일정 도착률로 인증과 실제 대표 조회 API를 독립적으로 호출하고, CPU·GC·풀 점유 및 획득 시간·오류와 타임아웃을 함께 관찰해야 한다. 제한을 적용할 경우 대기 상한과 초과 시 응답도 설계해야 한다.
 
 원본: [기존](20261229-guest-auth-mixed-old.txt), [분리](20261229-guest-auth-mixed-split.txt), [제한](20261229-guest-auth-mixed-limited.txt). 테스트 중에만 사용한 계측 변경 내역은 [기존 코드 기준 diff](20261229-guest-auth-mixed-instrumentation-old.diff), [분리 작업본 기준 diff](20261229-guest-auth-mixed-instrumentation-split.diff)에 보존했다. 별도 임시 복사본에서만 사용하며 운영 코드에 계측 코드를 포함하지 않았다.
+
+재현용 diff는 측정 이후 리뷰에서 지적된 실행기 실패 시 정리 경로를 수정했다. 위 원본은 수정 전 정상 완료된 측정 결과이며, 수정된 diff로 다시 측정한 결과는 아니다. 기존안 계측 diff는 `b31dd68`을 기준으로 하고, 분리안 계측 diff는 `0f88bdc`에 [분리 후보 diff](20261229-guest-auth-transaction-split-candidate.diff)를 먼저 적용한 상태를 기준으로 한다.

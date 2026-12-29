@@ -91,7 +91,7 @@
          val before = lockMetrics()
          val ready = CountDownLatch(requests.size)
          val start = CountDownLatch(1)
-@@ -116,13 +129,31 @@
+@@ -116,13 +129,32 @@
          val maxPending = AtomicInteger(0)
          val maxActive = AtomicInteger(0)
          val monitor = Executors.newSingleThreadScheduledExecutor()
@@ -114,6 +114,7 @@
          val roundStart: Long
          val outcomes: List<Outcome>
 +        var authEnd = 0L
++        var executionFailure: Throwable? = null
          try {
              val tasks = requests.map { (fundingId, name) ->
                  executor.submit<Outcome> {
@@ -123,7 +124,7 @@
                      val begin = System.nanoTime()
                      val error = try {
                          service.access(fundingId, AccessGuestContributionRequest(name, PASSWORD))
-@@ -130,7 +161,11 @@
+@@ -130,7 +162,11 @@
                      } catch (exception: Exception) {
                          exception.javaClass.simpleName
                      }
@@ -136,21 +137,34 @@
                  }
              }
              check(ready.await(30, TimeUnit.SECONDS))
-@@ -141,12 +176,23 @@
+@@ -141,12 +177,32 @@
              roundStart = System.nanoTime()
              start.countDown()
              outcomes = tasks.map { it.get(60, TimeUnit.SECONDS) }
 +            authEnd = System.nanoTime()
++        } catch (failure: Throwable) {
++            executionFailure = failure
++            throw failure
          } finally {
-+            readRunning.set(false)
-+            readers.forEach { it.get(30, TimeUnit.SECONDS) }
-+            readExecutor.shutdownNow()
-+            readExecutor.awaitTermination(5, TimeUnit.SECONDS)
-             monitor.shutdownNow()
-             executor.shutdownNow()
-             executor.awaitTermination(5, TimeUnit.SECONDS)
-         }
+-            monitor.shutdownNow()
+-            executor.shutdownNow()
+-            executor.awaitTermination(5, TimeUnit.SECONDS)
+-        }
 -        val wallSeconds = (System.nanoTime() - roundStart) / 1_000_000_000.0
++            readRunning.set(false)
++            start.countDown()
++            try {
++                readers.forEach { it.get(30, TimeUnit.SECONDS) }
++            } catch (cleanupFailure: Throwable) {
++                if (cleanupFailure is InterruptedException) Thread.currentThread().interrupt()
++                if (executionFailure != null) executionFailure.addSuppressed(cleanupFailure) else throw cleanupFailure
++            } finally {
++                readers.filterNot { it.isDone }.forEach { it.cancel(true) }
++                readExecutor.shutdownNow()
++                monitor.shutdownNow()
++                executor.shutdownNow()
++            }
++        }
 +        val sortedReads = readDurations.sorted()
 +        if (round > 0) {
 +            check(sortedReads.isNotEmpty())
@@ -161,7 +175,7 @@
          val after = lockMetrics()
          val durations = outcomes.filter { it.error == null }.map { it.durationMs }
          val errors = outcomes.mapNotNull { it.error }
-@@ -159,12 +205,55 @@
+@@ -159,12 +215,55 @@
              "p95Ms=${percentile(sorted, 0.95)} p99Ms=${percentile(sorted, 0.99)} " +
              "rowLockWaits=${after.first - before.first} rowLockTimeMs=${after.second - before.second} " +
              "poolMaxActive=${maxActive.get()} poolMaxPending=${maxPending.get()} rawMs=$durations")
@@ -218,7 +232,7 @@
  
      private fun lockMetrics(): Pair<Long, Long> {
          val values = jdbc.queryForList("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_row_lock_waits', 'Innodb_row_lock_time')")
-@@ -178,9 +267,9 @@
+@@ -178,9 +277,9 @@
      }
  
      companion object {

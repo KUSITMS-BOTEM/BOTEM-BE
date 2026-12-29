@@ -17,7 +17,9 @@ for path in files:
     except ValueError: continue
     parsed+=1
     if not start <= t < now: continue
-    recent+=1;method=m.group(2);url=urlsplit(m.group(3)).path
+    recent+=1;method=m.group(2)
+    try: url=urlsplit(m.group(3)).path
+    except ValueError: continue
     for key,(expected,pattern) in patterns.items():
      if method==expected and pattern.fullmatch(url):
       buckets[key][int(t.timestamp())//60]+=1;seconds[key][int(t.timestamp())]+=1;status[key][m.group(4)]+=1

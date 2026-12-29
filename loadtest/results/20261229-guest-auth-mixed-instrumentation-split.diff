@@ -74,7 +74,7 @@
          measure(concentrated.take(8), "warmup-concentrated", 0, measuredEncoder)
          measure(distributed.take(8), "warmup-distributed", 0, measuredEncoder)
          repeat(ROUNDS) { round ->
-@@ -130,13 +130,31 @@
+@@ -130,13 +130,32 @@
          val maxPending = AtomicInteger(0)
          val maxActive = AtomicInteger(0)
          val monitor = Executors.newSingleThreadScheduledExecutor()
@@ -97,6 +97,7 @@
          val roundStart: Long
          val outcomes: List<Outcome>
 +        var authEnd = 0L
++        var executionFailure: Throwable? = null
          try {
              val tasks = requests.map { (fundingId, name) ->
                  executor.submit<Outcome> {
@@ -106,7 +107,7 @@
                      val begin = System.nanoTime()
                      val error = try {
                          service.access(fundingId, AccessGuestContributionRequest(name, PASSWORD))
-@@ -144,7 +162,11 @@
+@@ -144,7 +163,11 @@
                      } catch (exception: Exception) {
                          exception.javaClass.simpleName
                      }
@@ -119,21 +120,34 @@
                  }
              }
              check(ready.await(30, TimeUnit.SECONDS))
-@@ -155,12 +177,23 @@
+@@ -155,12 +178,32 @@
              roundStart = System.nanoTime()
              start.countDown()
              outcomes = tasks.map { it.get(60, TimeUnit.SECONDS) }
 +            authEnd = System.nanoTime()
++        } catch (failure: Throwable) {
++            executionFailure = failure
++            throw failure
          } finally {
-+            readRunning.set(false)
-+            readers.forEach { it.get(30, TimeUnit.SECONDS) }
-+            readExecutor.shutdownNow()
-+            readExecutor.awaitTermination(5, TimeUnit.SECONDS)
-             monitor.shutdownNow()
-             executor.shutdownNow()
-             executor.awaitTermination(5, TimeUnit.SECONDS)
-         }
+-            monitor.shutdownNow()
+-            executor.shutdownNow()
+-            executor.awaitTermination(5, TimeUnit.SECONDS)
+-        }
 -        val wallSeconds = (System.nanoTime() - roundStart) / 1_000_000_000.0
++            readRunning.set(false)
++            start.countDown()
++            try {
++                readers.forEach { it.get(30, TimeUnit.SECONDS) }
++            } catch (cleanupFailure: Throwable) {
++                if (cleanupFailure is InterruptedException) Thread.currentThread().interrupt()
++                if (executionFailure != null) executionFailure.addSuppressed(cleanupFailure) else throw cleanupFailure
++            } finally {
++                readers.filterNot { it.isDone }.forEach { it.cancel(true) }
++                readExecutor.shutdownNow()
++                monitor.shutdownNow()
++                executor.shutdownNow()
++            }
++        }
 +        val sortedReads = readDurations.sorted()
 +        if (round > 0) {
 +            check(sortedReads.isNotEmpty())
@@ -144,7 +158,7 @@
          val after = lockMetrics()
          val durations = outcomes.filter { it.error == null }.map { it.durationMs }
          val errors = outcomes.mapNotNull { it.error }
-@@ -178,6 +211,10 @@
+@@ -178,6 +221,10 @@
              "calls=${encoder.calls.get()} peakActive=${encoder.peak.get()} cpuSupported=${encoder.cpuSupported} " +
              "bcryptThreadCpuMs=${encoder.threadCpu.get() / 1_000_000.0} bcryptWallSumMs=${encoder.wall.get() / 1_000_000.0} " +
              "gateWaitSumMs=${encoder.wait.get() / 1_000_000.0} jvmCpuMs=${(cpuAfter - cpuBefore) / 1_000_000.0}")
@@ -155,7 +169,7 @@
          assertEquals(0, errors.size, "인증 실패가 있으면 성능 비교를 중단합니다: $errors")
      }
  
-@@ -196,14 +233,18 @@
+@@ -196,14 +243,18 @@
          override fun matchesNonNull(rawPassword: String, encodedPassword: String): Boolean {
              val waitStart = System.nanoTime()
              semaphore?.acquire()
@@ -176,7 +190,7 @@
                  calls.incrementAndGet()
                  active.decrementAndGet()
                  semaphore?.release()
-@@ -213,7 +254,7 @@
+@@ -213,7 +264,7 @@
  
      private fun percentile(sorted: List<Double>, fraction: Double) = sorted[ceil(sorted.size * fraction).toInt() - 1]
  
@@ -185,7 +199,7 @@
  
      private fun lockMetrics(): Pair<Long, Long> {
          val values = jdbc.queryForList("SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_row_lock_waits', 'Innodb_row_lock_time')")
-@@ -227,9 +268,9 @@
+@@ -227,9 +278,9 @@
      }
  
      companion object {
