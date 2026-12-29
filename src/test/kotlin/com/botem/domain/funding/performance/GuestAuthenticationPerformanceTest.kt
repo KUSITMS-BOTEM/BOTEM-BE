@@ -25,6 +25,10 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.Semaphore
+import java.lang.management.ManagementFactory
+import org.springframework.test.util.ReflectionTestUtils
 import javax.sql.DataSource
 import com.zaxxer.hikari.HikariDataSource
 import kotlin.math.ceil
@@ -65,12 +69,19 @@ class GuestAuthenticationPerformanceTest {
     @Autowired private lateinit var contributionRepository: ContributionRepository
     @Autowired private lateinit var jdbc: JdbcTemplate
     @Autowired private lateinit var dataSource: DataSource
+    @Autowired private lateinit var verifier: GuestContributionPasswordVerifier
     @MockitoBean private lateinit var tokenProvider: GuestContributionAccessTokenProvider
     @MockitoBean private lateinit var attachmentService: RollingPaperAttachmentService
     @MockitoBean private lateinit var fileUrlResolver: FileUrlResolver
 
     @Test
     fun `동일 펀딩 집중과 펀딩 분산의 비회원 인증 성능을 측정한다`() {
+        // 이 제한은 성능 실험 전용이며 실제 인증 정책을 바꾸지 않는다.
+        val limit = System.getenv("GUEST_BCRYPT_LIMIT")?.let { value ->
+            value.toInt().also { require(it > 0) { "GUEST_BCRYPT_LIMIT은 1 이상이어야 합니다." } }
+        }
+        val measuredEncoder = MeasuredEncoder(limit)
+        ReflectionTestUtils.setField(verifier, "passwordEncoder", measuredEncoder)
         given(tokenProvider.issue(anyLong(), anyLong()))
             .willReturn(IssuedGuestContributionAccessToken("synthetic-token", Instant.parse("2030-01-01T00:00:00Z")))
         val owner = userRepository.saveAndFlush(User(kakaoId = 361L, nickname = "측정용", profileImageUrl = null))
@@ -95,19 +106,21 @@ class GuestAuthenticationPerformanceTest {
 
         val concentrated = (0 until MAX_CONCURRENCY).map { index -> fundings.first().id to "guest$index" }
         val distributed = fundings.drop(1).mapIndexed { index, funding -> funding.id to "guest$index" }
-        measure(concentrated.take(8), "warmup-concentrated", 0)
-        measure(distributed.take(8), "warmup-distributed", 0)
+        measure(concentrated.take(8), "warmup-concentrated", 0, measuredEncoder)
+        measure(distributed.take(8), "warmup-distributed", 0, measuredEncoder)
         repeat(ROUNDS) { round ->
             val levels = if (round % 2 == 0) CONCURRENCY_LEVELS else CONCURRENCY_LEVELS.reversed()
             levels.forEach { concurrency ->
                 val scenarios = if (round % 2 == 0) listOf("concentrated" to concentrated, "distributed" to distributed)
                 else listOf("distributed" to distributed, "concentrated" to concentrated)
-                scenarios.forEach { (name, requests) -> measure(requests.take(concurrency), name, round + 1) }
+                scenarios.forEach { (name, requests) -> measure(requests.take(concurrency), name, round + 1, measuredEncoder) }
             }
         }
     }
 
-    private fun measure(requests: List<Pair<Long, String>>, scenario: String, round: Int) {
+    private fun measure(requests: List<Pair<Long, String>>, scenario: String, round: Int, encoder: MeasuredEncoder) {
+        encoder.reset()
+        val cpuBefore = (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).processCpuTime
         val before = lockMetrics()
         val ready = CountDownLatch(requests.size)
         val start = CountDownLatch(1)
@@ -159,7 +172,42 @@ class GuestAuthenticationPerformanceTest {
             "p95Ms=${percentile(sorted, 0.95)} p99Ms=${percentile(sorted, 0.99)} " +
             "rowLockWaits=${after.first - before.first} rowLockTimeMs=${after.second - before.second} " +
             "poolMaxActive=${maxActive.get()} poolMaxPending=${maxPending.get()} rawMs=$durations")
+        val cpuAfter = (ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).processCpuTime
+        println("BCRYPT_MEASUREMENT scenario=$scenario round=$round requests=${requests.size} limit=${encoder.limit ?: 0} " +
+            "calls=${encoder.calls.get()} peakActive=${encoder.peak.get()} cpuSupported=${encoder.cpuSupported} " +
+            "bcryptThreadCpuMs=${encoder.threadCpu.get() / 1_000_000.0} bcryptWallSumMs=${encoder.wall.get() / 1_000_000.0} " +
+            "gateWaitSumMs=${encoder.wait.get() / 1_000_000.0} jvmCpuMs=${(cpuAfter - cpuBefore) / 1_000_000.0}")
         assertEquals(0, errors.size, "인증 실패가 있으면 성능 비교를 중단합니다: $errors")
+    }
+
+    private class MeasuredEncoder(val limit: Int?) : BCryptPasswordEncoder() {
+        private val semaphore = limit?.let { Semaphore(it, true) }
+        private val threadBean = ManagementFactory.getThreadMXBean()
+        val cpuSupported = threadBean.isCurrentThreadCpuTimeSupported
+        val active = AtomicInteger()
+        val peak = AtomicInteger()
+        val calls = AtomicInteger()
+        val threadCpu = AtomicLong()
+        val wall = AtomicLong()
+        val wait = AtomicLong()
+        init { if (cpuSupported && !threadBean.isThreadCpuTimeEnabled) threadBean.isThreadCpuTimeEnabled = true }
+        fun reset() { check(active.get() == 0); peak.set(0); calls.set(0); threadCpu.set(0); wall.set(0); wait.set(0) }
+        override fun matchesNonNull(rawPassword: String, encodedPassword: String): Boolean {
+            val waitStart = System.nanoTime()
+            semaphore?.acquire()
+            wait.addAndGet(System.nanoTime() - waitStart)
+            val nowActive = active.incrementAndGet()
+            peak.accumulateAndGet(nowActive, ::maxOf)
+            val start = System.nanoTime()
+            val cpu = if (cpuSupported) threadBean.currentThreadCpuTime else 0L
+            try { return super.matchesNonNull(rawPassword, encodedPassword) } finally {
+                if (cpuSupported) threadCpu.addAndGet(threadBean.currentThreadCpuTime - cpu)
+                wall.addAndGet(System.nanoTime() - start)
+                calls.incrementAndGet()
+                active.decrementAndGet()
+                semaphore?.release()
+            }
+        }
     }
 
     private fun percentile(sorted: List<Double>, fraction: Double) = sorted[ceil(sorted.size * fraction).toInt() - 1]
